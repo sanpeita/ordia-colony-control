@@ -34,17 +34,17 @@ namespace Ordia.T4
             {
                 if (isCascade)
                 {
-                    if (prevented) return "PREVENTED";
-                    if (resolved) return "CLEARED";
-                    if (!cascadeActive) return "T-" + Mathf.Max(0, Mathf.CeilToInt(cascadeAt - 0f)) + "s";
-                    if (assignedAgent != null && assignedAgent.hasArrived) return "AGENT " + assignedAgent.agentName;
-                    return "ACTIVE";
+                    if (prevented) return OrdiaT4Loc.T("st_prevented");
+                    if (resolved) return OrdiaT4Loc.T("st_cleared");
+                    if (!cascadeActive) return OrdiaT4Loc.F("st_tminus", Mathf.Max(0, Mathf.CeilToInt(cascadeAt - 0f)));
+                    if (assignedAgent != null && assignedAgent.hasArrived) return OrdiaT4Loc.F("st_agent", assignedAgent.agentName);
+                    return OrdiaT4Loc.T("st_active");
                 }
-                if (resolved) return "RESOLVED";
-                if (assignedAgent == null) return "UNASSIGNED";
-                if (assignedAgent.phase == AgentPhase.Stopped) return "AGENT STOPPED";
-                if (!assignedAgent.hasArrived) return "EN ROUTE " + assignedAgent.agentName;
-                return "WORKING " + Mathf.RoundToInt(Progress01 * 100f) + "%";
+                if (resolved) return OrdiaT4Loc.T("st_resolved");
+                if (assignedAgent == null) return OrdiaT4Loc.T("st_unassigned");
+                if (assignedAgent.phase == AgentPhase.Stopped) return OrdiaT4Loc.T("st_agent_stopped");
+                if (!assignedAgent.hasArrived) return OrdiaT4Loc.F("st_en_route", assignedAgent.agentName);
+                return OrdiaT4Loc.F("st_working", Mathf.RoundToInt(Progress01 * 100f));
             }
         }
     }

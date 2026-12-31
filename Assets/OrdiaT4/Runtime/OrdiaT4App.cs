@@ -62,6 +62,10 @@ namespace Ordia.T4
         private Material lineYellow;
         private Material lineRed;
         private bool worldBuilt;
+        private bool settingsOpen;
+        private Camera playerCamera;
+        private readonly List<Transform[]> waveArrows = new List<Transform[]>();
+        private Mesh waveArrowMesh;
 
         private IncidentSite focusRoot;
         private IncidentSite focusCascade;
@@ -112,12 +116,12 @@ namespace Ordia.T4
         {
             switch (k)
             {
-                case ItemKind.Extinguisher: return "EXTINGUISHER";
-                case ItemKind.ColdSuit: return "COLD SUIT";
-                case ItemKind.OxygenTank: return "OXYGEN TANK";
-                case ItemKind.Wrench: return "WRENCH";
-                case ItemKind.CardKey: return "CARD KEY";
-                case ItemKind.EnergyCan: return "ENERGY CAN";
+                case ItemKind.Extinguisher: return OrdiaT4Loc.T("it_extinguisher");
+                case ItemKind.ColdSuit: return OrdiaT4Loc.T("it_coldsuit");
+                case ItemKind.OxygenTank: return OrdiaT4Loc.T("it_oxygen");
+                case ItemKind.Wrench: return OrdiaT4Loc.T("it_wrench");
+                case ItemKind.CardKey: return OrdiaT4Loc.T("it_cardkey");
+                case ItemKind.EnergyCan: return OrdiaT4Loc.T("it_energycan");
                 default: return "-";
             }
         }
@@ -206,6 +210,7 @@ namespace Ordia.T4
             cam.farClipPlane = 300f;
             camGo.tag = "MainCamera";
             camGo.AddComponent<AudioListener>();
+            playerCamera = cam;
             player.Init(camGo.transform);
 
             // ---- root incidents ----
@@ -250,12 +255,49 @@ namespace Ordia.T4
             AssignAgent(terra, rootB);
             AssignAgent(luna, rootC);
 
-            // ---- wave lines (root -> cascade) ----
+            // ---- wave lines (root -> cascade) + direction arrows ----
+            waveArrowMesh = BuildArrowMesh();
             for (int i = 0; i < cascades.Count; i++)
             {
                 LineRenderer lr = OrdiaT4StageBuilder.CreateLine(stageRoot, "WaveLine_" + cascades[i].id, 0.14f);
                 lines.Add(lr);
+
+                Transform[] arrows = new Transform[2];
+                for (int a = 0; a < arrows.Length; a++)
+                {
+                    GameObject ago = new GameObject("WaveArrow_" + cascades[i].id + "_" + a);
+                    ago.transform.SetParent(stageRoot, false);
+                    ago.AddComponent<MeshFilter>().sharedMesh = waveArrowMesh;
+                    var mr = ago.AddComponent<MeshRenderer>();
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    ago.SetActive(false);
+                    arrows[a] = ago.transform;
+                }
+                waveArrows.Add(arrows);
             }
+        }
+
+        private static Mesh BuildArrowMesh()
+        {
+            Mesh m = new Mesh();
+            m.name = "WaveArrow";
+            m.vertices = new[]
+            {
+                new Vector3(0f, 0.46f, 0f),
+                new Vector3(-0.30f, -0.26f, 0f),
+                new Vector3(0.30f, -0.26f, 0f)
+            };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 1 };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Vector3 ArcPoint(Vector3 from, Vector3 to, float arc, float t)
+        {
+            Vector3 p = Vector3.Lerp(from, to, t);
+            p.y += 4f * t * (1f - t) * arc;
+            return p;
         }
 
         private void AddEnvProps()
@@ -360,7 +402,7 @@ namespace Ordia.T4
             elapsed = 0f;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
-            ShowBanner("SECTOR 04 // TRACE THE WAVE LINES");
+            ShowBanner(OrdiaT4Loc.T("b_start"));
         }
 
         private void Restart()
@@ -368,10 +410,34 @@ namespace Ordia.T4
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
+        private void SetSettingsOpen(bool open)
+        {
+            settingsOpen = open;
+            if (open)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                if (player != null) player.InputEnabled = false;
+            }
+            else if (phase == Phase.Playing)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
         void Update()
         {
             var kb = Keyboard.current;
             float dt = Time.deltaTime;
+
+            if (kb != null && kb.tabKey.wasPressedThisFrame) SetSettingsOpen(!settingsOpen);
+            if (kb != null && kb.lKey.wasPressedThisFrame) OrdiaT4Loc.Toggle();
+            if (settingsOpen)
+            {
+                if (player != null) player.InputEnabled = false;
+                return;
+            }
 
             if (phase == Phase.Title)
             {
@@ -426,12 +492,12 @@ namespace Ordia.T4
                         tempRemaining = TempLifeSeconds;
                         tempAgent.gameObject.SetActive(true);
                         AssignAgent(tempAgent, target);
-                        ShowBanner("TEMP AGENT SOL DEPLOYED // " + target.id);
+                        ShowBanner(OrdiaT4Loc.F("b_temp_deployed", target.id));
                     }
                     else if (!tempBlockedNotified)
                     {
                         tempBlockedNotified = true;
-                        ShowBanner("SOL HOLD // INSUFFICIENT COMPUTE");
+                        ShowBanner(OrdiaT4Loc.T("b_sol_hold"));
                     }
                 }
             }
@@ -448,7 +514,7 @@ namespace Ordia.T4
                         }
                         tempAgent.Withdraw();
                         tempAgent.gameObject.SetActive(false);
-                        ShowBanner("TEMP AGENT SOL WITHDRAWN");
+                        ShowBanner(OrdiaT4Loc.T("b_sol_withdrawn"));
                     }
                 }
             }
@@ -520,10 +586,10 @@ namespace Ordia.T4
                         {
                             c.prevented = true;
                             preventedCount++;
-                            ShowBanner("PREVENTED // " + c.id + " " + c.title);
+                            ShowBanner(OrdiaT4Loc.F("b_prevented", c.id, OrdiaT4Loc.Incident(c.id, c.title)));
                         }
                     }
-                    ShowBanner("ROOT RESOLVED // " + r.id);
+                    ShowBanner(OrdiaT4Loc.F("b_root_resolved", r.id));
                 }
             }
 
@@ -586,7 +652,7 @@ namespace Ordia.T4
                 }
                 else
                 {
-                    ShowBanner("ITEM REQUIRED // " + ItemName(need));
+                    ShowBanner(OrdiaT4Loc.F("b_item_required", ItemName(need)));
                 }
             }
 
@@ -602,7 +668,7 @@ namespace Ordia.T4
                     pickupTaken[i] = true;
                     pickupObjects[i].SetActive(false);
                     inventory.Add(pickupKinds[i]);
-                    ShowBanner("PICKED UP // " + ItemName(pickupKinds[i]) + " (" + inventory.Count + "/" + MaxItems + ")");
+                    ShowBanner(OrdiaT4Loc.F("b_picked_up", ItemName(pickupKinds[i]), inventory.Count, MaxItems));
                 }
             }
 
@@ -640,7 +706,7 @@ namespace Ordia.T4
                             Vector3 target = c.MarkerPosition + pushDir.normalized * (c.zoneRadius + 0.4f);
                             target.y = ppos.y;
                             player.Teleport(target, player.transform.eulerAngles.y);
-                            ShowBanner("NO OXYGEN // BLOCKED");
+                            ShowBanner(OrdiaT4Loc.T("b_no_oxygen"));
                         }
                         break;
                 }
@@ -652,10 +718,16 @@ namespace Ordia.T4
             {
                 var c = cascades[i];
                 LineRenderer lr = lines[i];
+                Transform[] arrows = i < waveArrows.Count ? waveArrows[i] : null;
                 bool show = !c.prevented && !c.resolved && !c.cascadeActive && (c.parent == null || !c.parent.resolved);
                 if (!show)
                 {
                     if (lr.enabled) lr.enabled = false;
+                    if (arrows != null)
+                    {
+                        for (int a = 0; a < arrows.Length; a++)
+                            if (arrows[a].gameObject.activeSelf) arrows[a].gameObject.SetActive(false);
+                    }
                     continue;
                 }
                 if (!lr.enabled) lr.enabled = true;
@@ -676,9 +748,28 @@ namespace Ordia.T4
                 for (int k = 0; k < n; k++)
                 {
                     float t = k / (float)(n - 1);
-                    Vector3 p = Vector3.Lerp(from, to, t);
-                    p.y += 4f * t * (1f - t) * arc;
-                    lr.SetPosition(k, p);
+                    lr.SetPosition(k, ArcPoint(from, to, arc, t));
+                }
+
+                // direction arrows along the arc (billboarded towards the camera, pointing from -> to)
+                if (arrows != null)
+                {
+                    Vector3 camPos = playerCamera != null ? playerCamera.transform.position : Vector3.zero;
+                    for (int a = 0; a < arrows.Length; a++)
+                    {
+                        if (!arrows[a].gameObject.activeSelf) arrows[a].gameObject.SetActive(true);
+                        float t = a == 0 ? 0.42f : 0.68f;
+                        Vector3 p = ArcPoint(from, to, arc, t);
+                        Vector3 p2 = ArcPoint(from, to, arc, Mathf.Min(1f, t + 0.05f));
+                        Vector3 tangent = p2 - p;
+                        Vector3 away = p - camPos;
+                        if (away.sqrMagnitude < 0.0001f) away = Vector3.forward;
+                        if (tangent.sqrMagnitude < 0.0001f) tangent = Vector3.up;
+                        arrows[a].position = p;
+                        arrows[a].rotation = Quaternion.LookRotation(away.normalized, tangent);
+                        var mr = arrows[a].GetComponent<MeshRenderer>();
+                        if (mr != null && m != null && mr.sharedMaterial != m) mr.sharedMaterial = m;
+                    }
                 }
             }
 
@@ -722,7 +813,7 @@ namespace Ordia.T4
         private void ActivateCascade(IncidentSite c)
         {
             c.cascadeActive = true;
-            ShowBanner("CASCADE // " + c.id + " " + c.title);
+            ShowBanner(OrdiaT4Loc.F("b_cascade", c.id, OrdiaT4Loc.Incident(c.id, c.title)));
 
             switch (c.kind)
             {
@@ -755,7 +846,7 @@ namespace Ordia.T4
                         agentDownVictim = victim;
                         victim.StopWorking();
                         c.transform.position = victim.transform.position;
-                        ShowBanner("AGENT STOPPED // " + victim.agentName);
+                        ShowBanner(OrdiaT4Loc.F("b_agent_stopped", victim.agentName));
                     }
                     break;
             }
@@ -773,7 +864,9 @@ namespace Ordia.T4
             }
             if (c.assignedAgent != null && c.assignedAgent.phase != AgentPhase.Stopped) c.assignedAgent.SendHome();
             c.assignedAgent = null;
-            ShowBanner((byHumanItem ? "ITEM CLEARED // " : "AGENT CLEARED // ") + c.id + " " + c.title);
+            ShowBanner(byHumanItem
+                ? OrdiaT4Loc.F("b_item_cleared", c.id, OrdiaT4Loc.Incident(c.id, c.title))
+                : OrdiaT4Loc.F("b_agent_cleared", c.id, OrdiaT4Loc.Incident(c.id, c.title)));
         }
 
         // ------------------------------------------------------------------ HUD
@@ -782,23 +875,38 @@ namespace Ordia.T4
         private GUIStyle _small;
         private GUIStyle _big;
         private GUIStyle _title;
+        private GUIStyle _bigLeft;
+        private GUIStyle _nameTag;
+        private Font _fontRegular;
+        private Font _fontBold;
 
         private void EnsureStyles()
         {
             if (_label != null) return;
+            _fontRegular = Resources.Load<Font>("Fonts/NotoSansJP-Regular");
+            _fontBold = Resources.Load<Font>("Fonts/NotoSansJP-Bold");
             int h = Mathf.Max(14, Screen.height / 48);
             _label = new GUIStyle(GUI.skin.label);
             _label.fontSize = h;
             _label.normal.textColor = Color.white;
+            if (_fontRegular != null) _label.font = _fontRegular;
             _small = new GUIStyle(_label);
             _small.fontSize = Mathf.Max(11, h - 4);
             _big = new GUIStyle(_label);
             _big.fontSize = h * 2;
             _big.fontStyle = FontStyle.Bold;
-            _title = new GUIStyle(_label);
+            _big.alignment = TextAnchor.MiddleCenter;
+            if (_fontBold != null) { _big.font = _fontBold; _big.fontStyle = FontStyle.Normal; }
+            _bigLeft = new GUIStyle(_big);
+            _bigLeft.alignment = TextAnchor.MiddleLeft;
+            _title = new GUIStyle(_big);
             _title.fontSize = h * 3;
-            _title.fontStyle = FontStyle.Bold;
             _title.alignment = TextAnchor.MiddleCenter;
+            _nameTag = new GUIStyle(_label);
+            _nameTag.fontSize = Mathf.Max(11, h - 3);
+            _nameTag.alignment = TextAnchor.MiddleCenter;
+            _nameTag.fontStyle = FontStyle.Bold;
+            if (_fontBold != null) { _nameTag.font = _fontBold; _nameTag.fontStyle = FontStyle.Normal; }
         }
 
         private static void Bar(Rect r, float fill, Color color)
@@ -809,6 +917,57 @@ namespace Ordia.T4
             GUI.color = color;
             GUI.DrawTexture(new Rect(r.x + 1f, r.y + 1f, (r.width - 2f) * Mathf.Clamp01(fill), r.height - 2f), Texture2D.whiteTexture);
             GUI.color = prev;
+        }
+
+        private void DrawAgentName(AgentMachine a, float h, int fs)
+        {
+            if (a == null || playerCamera == null) return;
+            if (!a.gameObject.activeInHierarchy) return;
+            Vector3 headPos = a.transform.position + Vector3.up * 1.95f;
+            Vector3 sp = playerCamera.WorldToScreenPoint(headPos);
+            if (sp.z <= 0.2f) return;
+            if (sp.x < -80f || sp.x > Screen.width + 80f) return;
+            float cw = Mathf.Max(96f, fs * 5.2f);
+            float ch = fs * 1.45f;
+            float top = h - sp.y - ch;
+            if (top < -ch || top > h) return;
+            GUI.color = new Color(0f, 0f, 0f, 0.55f);
+            GUI.DrawTexture(new Rect(sp.x - cw * 0.32f, top, cw * 0.64f, ch), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(sp.x - cw * 0.5f, top, cw, ch), a.agentName, _nameTag);
+        }
+
+        private void DrawSettings(float w, float h, int fs)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.78f);
+            GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float pw = Mathf.Min(w * 0.82f, fs * 30f);
+            float ph = fs * 14.5f;
+            Rect panel = new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph);
+            GUI.color = new Color(0.06f, 0.09f, 0.13f, 0.96f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture);
+            GUI.color = new Color(0.35f, 0.55f, 0.65f, 0.9f);
+            GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 2f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float x = panel.x + fs;
+            float y = panel.y + fs * 0.8f;
+            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 3.2f), OrdiaT4Loc.T("set_title"), _bigLeft);
+            y += fs * 3.2f;
+
+            string langName = OrdiaT4Loc.Japanese ? OrdiaT4Loc.T("set_lang_ja") : OrdiaT4Loc.T("set_lang_en");
+            GUI.color = new Color(0.55f, 0.95f, 1f);
+            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.8f), OrdiaT4Loc.F("set_lang", langName), _label);
+            y += fs * 1.9f;
+            GUI.color = new Color(0.85f, 0.92f, 1f);
+            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.5f), OrdiaT4Loc.T("set_lang_hint"), _small);
+            y += fs * 2.8f;
+            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 4.2f), OrdiaT4Loc.T("set_controls"), _small);
+            y += fs * 4.6f;
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.6f), OrdiaT4Loc.T("set_close"), _small);
         }
 
         private void OnGUI()
@@ -823,12 +982,12 @@ namespace Ordia.T4
                 GUI.color = new Color(0f, 0f, 0f, 0.72f);
                 GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(0f, h * 0.22f, w, fs * 4), "ORDIA T4", _title);
-                GUI.Label(new Rect(0f, h * 0.36f, w, fs * 2), "OPERATIONAL TEST SECTOR 04  //  ADMINISTRATOR FPS", _big);
-                GUI.Label(new Rect(0f, h * 0.50f, w, fs * 2), "CLICK OR PRESS ENTER TO START", _big);
-                GUI.Label(new Rect(0f, h * 0.66f, w, fs * 5),
-                    "ROOT INCIDENTS (A-D): AGENTS + YOUR [E] SUPPORT\nDISPATCH COSTS COMPUTE (CP) - IT REGENERATES OVER TIME\nWAVE LINES: GREEN / YELLOW / RED = TIME UNTIL CASCADE\nCASCADES: USE [F] WITH THE RIGHT ITEM, OR LET AN AGENT CLEAR IT\nWASD MOVE  MOUSE LOOK  SPACE JUMP  SHIFT SPRINT  R RESTART",
-                    _small);
+                GUI.Label(new Rect(0f, h * 0.18f, w, fs * 4), "ORDIA T4", _title);
+                GUI.Label(new Rect(0f, h * 0.32f, w, fs * 3.2f), OrdiaT4Loc.T("title_sub"), _big);
+                GUI.Label(new Rect(0f, h * 0.44f, w, fs * 3.2f), OrdiaT4Loc.T("start"), _big);
+                GUI.Label(new Rect(0f, h * 0.60f, w, fs * 7f), OrdiaT4Loc.T("title_help"), _small);
+                GUI.Label(new Rect(0f, h * 0.85f, w, fs * 2.2f), OrdiaT4Loc.T("title_hint"), _small);
+                if (settingsOpen) DrawSettings(w, h, fs);
                 return;
             }
 
@@ -837,12 +996,12 @@ namespace Ordia.T4
             GUI.DrawTexture(new Rect(0f, 0f, w, fs * 2.4f), Texture2D.whiteTexture);
             GUI.color = Color.white;
             int tl = Mathf.CeilToInt(TimeLeft);
-            GUI.Label(new Rect(fs, fs * 0.5f, w * 0.34f, fs * 1.6f), "ORDIA T4 // SECTOR 04", _label);
-            GUI.Label(new Rect(w * 0.30f, fs * 0.5f, w * 0.16f, fs * 1.6f), "TIME " + (tl / 60).ToString("00") + ":" + (tl % 60).ToString("00"), _label);
-            GUI.Label(new Rect(w * 0.46f, fs * 0.5f, w * 0.12f, fs * 1.6f), "HP " + Mathf.CeilToInt(hp), _label);
-            GUI.Label(new Rect(w * 0.54f, fs * 0.5f, w * 0.16f, fs * 1.6f), "CP " + Mathf.CeilToInt(compute) + "/" + (int)ComputeMax, _label);
+            GUI.Label(new Rect(fs, fs * 0.5f, w * 0.34f, fs * 1.6f), OrdiaT4Loc.T("sector"), _label);
+            GUI.Label(new Rect(w * 0.30f, fs * 0.5f, w * 0.16f, fs * 1.6f), OrdiaT4Loc.F("time", (tl / 60).ToString("00") + ":" + (tl % 60).ToString("00")), _label);
+            GUI.Label(new Rect(w * 0.46f, fs * 0.5f, w * 0.12f, fs * 1.6f), OrdiaT4Loc.F("hp", Mathf.CeilToInt(hp)), _label);
+            GUI.Label(new Rect(w * 0.54f, fs * 0.5f, w * 0.16f, fs * 1.6f), OrdiaT4Loc.F("cp", Mathf.CeilToInt(compute), (int)ComputeMax), _label);
             GUI.Label(new Rect(w * 0.70f, fs * 0.5f, w * 0.30f, fs * 1.6f),
-                "ROOT " + clearedRoots + "/" + roots.Count + "   PREVENTED " + preventedCount + "   CLEARED " + clearedCascades, _label);
+                OrdiaT4Loc.F("summary", clearedRoots, roots.Count, preventedCount, clearedCascades), _label);
 
             // root list (right top)
             float panelW = Mathf.Max(320f, w * 0.28f);
@@ -855,7 +1014,7 @@ namespace Ordia.T4
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(new Rect(listX, y, panelW - 8f, rowH - 4f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(listX + fs * 0.5f, y + 2f, panelW, fs * 1.5f), r.id + "  " + r.title, _small);
+                GUI.Label(new Rect(listX + fs * 0.5f, y + 2f, panelW, fs * 1.5f), r.id + "  " + OrdiaT4Loc.Incident(r.id, r.title), _small);
                 GUI.Label(new Rect(listX + fs * 0.5f, y + fs * 1.3f, panelW * 0.7f, fs * 1.5f), r.StatusLabel, _small);
                 Color c = r.resolved ? new Color(0.3f, 0.9f, 0.5f) : new Color(0.3f, 0.75f, 0.95f);
                 Bar(new Rect(listX + fs * 0.5f, y + rowH - fs * 1.15f, panelW - fs * 1.4f, fs * 0.55f), r.Progress01, c);
@@ -868,28 +1027,38 @@ namespace Ordia.T4
             {
                 var c = cascades[i];
                 Color col = Color.white;
-                string label = c.id + "  " + c.title + "  ";
-                if (c.prevented) { col = new Color(0.55f, 0.9f, 0.6f); label += "PREVENTED"; }
-                else if (c.resolved) { col = new Color(0.55f, 0.9f, 0.6f); label += "CLEARED"; }
+                string label = c.id + "  " + OrdiaT4Loc.Incident(c.id, c.title) + "  ";
+                if (c.prevented) { col = new Color(0.55f, 0.9f, 0.6f); label += OrdiaT4Loc.T("st_prevented"); }
+                else if (c.resolved) { col = new Color(0.55f, 0.9f, 0.6f); label += OrdiaT4Loc.T("st_cleared"); }
                 else if (!c.cascadeActive)
                 {
                     float rem = Mathf.Max(0f, c.cascadeAt - elapsed);
-                    label += "T-" + Mathf.CeilToInt(rem) + "s";
+                    label += OrdiaT4Loc.F("st_tminus", Mathf.CeilToInt(rem));
                     float ratio = c.triggerDelay > 0f ? rem / c.triggerDelay : 0f;
                     col = ratio > 0.5f ? new Color(0.45f, 0.95f, 0.5f) : (ratio > 0.2f ? new Color(1f, 0.9f, 0.35f) : new Color(1f, 0.4f, 0.3f));
                 }
-                else { col = new Color(1f, 0.35f, 0.25f); label += "ACTIVE"; }
+                else { col = new Color(1f, 0.35f, 0.25f); label += OrdiaT4Loc.T("st_active"); }
                 GUI.color = col;
                 GUI.Label(new Rect(listX + fs * 0.5f, y, panelW, fs * 1.4f), label, _small);
                 y += fs * 1.55f;
             }
             GUI.color = Color.white;
 
+            // agent name tags (world -> screen)
+            if (phase == Phase.Playing)
+            {
+                for (int i = 0; i < agents.Count; i++) DrawAgentName(agents[i], h, fs);
+                DrawAgentName(tempAgent, h, fs);
+            }
+
             // inventory (bottom left)
-            GUI.Label(new Rect(fs, h - fs * 3.2f, w * 0.6f, fs * 1.5f), "ITEMS " + inventory.Count + "/" + MaxItems, _label);
+            GUI.Label(new Rect(fs, h - fs * 3.2f, w * 0.6f, fs * 1.5f), OrdiaT4Loc.F("items", inventory.Count, MaxItems), _label);
             string inv = "";
             for (int i = 0; i < inventory.Count; i++) inv += (i > 0 ? "  |  " : "") + ItemName(inventory[i]);
             if (inv.Length > 0) GUI.Label(new Rect(fs, h - fs * 1.9f, w * 0.6f, fs * 1.5f), inv, _small);
+
+            // settings hint (bottom right)
+            GUI.Label(new Rect(w - fs * 14f, h - fs * 1.8f, fs * 13f, fs * 1.4f), OrdiaT4Loc.T("hud_help"), _small);
 
             // center prompt / crosshair
             GUI.color = new Color(1f, 1f, 1f, 0.85f);
@@ -898,20 +1067,21 @@ namespace Ordia.T4
 
             if (focusRoot != null && phase == Phase.Playing)
             {
-                GUI.Label(new Rect(0f, h * 0.70f, w, fs * 2f), "[E] HOLD TO SUPPORT ROOT " + focusRoot.id + "  (" + Mathf.RoundToInt(focusRoot.Progress01 * 100f) + "%)", _big);
+                GUI.Label(new Rect(0f, h * 0.70f, w, fs * 3.2f),
+                    OrdiaT4Loc.F("p_support", focusRoot.id, Mathf.RoundToInt(focusRoot.Progress01 * 100f)), _big);
             }
             else if (focusCascade != null && phase == Phase.Playing)
             {
                 ItemKind need = RequiredItem(focusCascade.kind);
                 bool have = inventory.Contains(need);
-                string t = have ? "[F] USE " + ItemName(need) : "NEED " + ItemName(need) + " - FIND ITEM PAD";
-                GUI.Label(new Rect(0f, h * 0.70f, w, fs * 2f), t, _big);
+                string t = have ? OrdiaT4Loc.F("p_use_item", ItemName(need)) : OrdiaT4Loc.F("p_need_item", ItemName(need));
+                GUI.Label(new Rect(0f, h * 0.70f, w, fs * 3.2f), t, _big);
             }
 
             // banner
             if (!string.IsNullOrEmpty(banner) && Time.unscaledTime < bannerUntil)
             {
-                GUI.Label(new Rect(0f, h * 0.12f, w, fs * 2f), banner, _big);
+                GUI.Label(new Rect(0f, h * 0.12f, w, fs * 3.2f), banner, _big);
             }
 
             // end overlays
@@ -922,31 +1092,33 @@ namespace Ordia.T4
                 GUI.color = Color.white;
                 if (phase == Phase.Cleared)
                 {
-                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), "SECTOR CLEAR", _title);
-                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 2f),
-                        "TIME " + clearTime.ToString("0.0") + "s   ROOTS " + clearedRoots + "   PREVENTED " + preventedCount + "   CASCADES " + clearedCascades, _big);
+                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), OrdiaT4Loc.T("e_cleared"), _title);
+                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 3.2f),
+                        OrdiaT4Loc.F("e_cleared_sum", clearTime.ToString("0.0"), clearedRoots, preventedCount, clearedCascades), _big);
                 }
                 else if (phase == Phase.TimeUp)
                 {
-                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), "TIME UP", _title);
-                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 2f),
-                        "ROOTS " + clearedRoots + "/" + roots.Count + "   PREVENTED " + preventedCount + "   CASCADES " + clearedCascades, _big);
+                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), OrdiaT4Loc.T("e_timeup"), _title);
+                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 3.2f),
+                        OrdiaT4Loc.F("e_timeup_sum", clearedRoots, roots.Count, preventedCount, clearedCascades), _big);
                 }
                 else
                 {
-                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), "ADMIN DOWN", _title);
-                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 2f), "FIRE DAMAGE - USE EXTINGUISHER OR STAY OUT", _big);
+                    GUI.Label(new Rect(0f, h * 0.28f, w, fs * 4f), OrdiaT4Loc.T("e_admindown"), _title);
+                    GUI.Label(new Rect(0f, h * 0.46f, w, fs * 3.2f), OrdiaT4Loc.T("e_admindown_sub"), _big);
                 }
-                GUI.Label(new Rect(0f, h * 0.66f, w, fs * 2f), "PRESS R TO RETRY", _big);
+                GUI.Label(new Rect(0f, h * 0.66f, w, fs * 3.2f), OrdiaT4Loc.T("e_retry"), _big);
             }
 
-            if (phase == Phase.Playing && Cursor.lockState != CursorLockMode.Locked)
+            if (phase == Phase.Playing && !settingsOpen && Cursor.lockState != CursorLockMode.Locked)
             {
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(new Rect(0f, h * 0.42f, w, fs * 3f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(0f, h * 0.44f, w, fs * 2f), "CLICK TO RESUME", _big);
+                GUI.Label(new Rect(0f, h * 0.44f, w, fs * 3.2f), OrdiaT4Loc.T("e_resume"), _big);
             }
+
+            if (settingsOpen) DrawSettings(w, h, fs);
         }
     }
 }
