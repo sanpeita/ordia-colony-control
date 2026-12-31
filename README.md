@@ -1,0 +1,114 @@
+# Ordia T4 — Operational Test Sector 04 (Tripothon S1.5 Game Jam 作業場所)
+
+T4 は Tripothon S1.5（Chapter Zero）向けの**新規プロジェクト**。`D:\ToolProjects\ordia-t4` が作業場所。
+T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコードを共有しない独立プロジェクト。
+
+## 現在地（2026-12-31 マルコス実測）
+
+- **エディタ**：Unity 6000.7.0f1 / URP 17.7.0。`BatchValidateAll` → `ORDIA_T4_VALIDATION: PASS / VALIDATE_ONLY`（12/31 実測）。
+- **シーン**：`Assets/Scenes/OrdiaT4.unity`（ライト＋`OrdiaT4App`）。実行時生成方式で v0.2 仕様が全部入り。
+- **アセット**：Tripo prefab 12点（agent_filla/terra/luna/sola ＋ 環境8点）、FBX 12点、STL 4点。
+  本人作ロボ `tripo_convert_adf36a25-…fbx` は保留のまま残置（未差し替え）。
+- **WebGL**：`Builds/WebGL` は 12/18 10:28 のもの（≒32.0MiB）。12/31 に http.server + ブラウザで再確認：
+  タイトル→Enter で開始→HUD（B RESOLVED / C WORKING 85% / D EN ROUTE SOL-TEMP、C1〜C6 遷移）まで動く。
+- **WebGL を作り直すとき**：6000.7.0f1 に WebGL モジュールが無いので 6000.6.0f1 へのコピー建てが必要（下の「環境とレンダーパイプライン」参照）。
+- **未着手**：新規レベル「First Shift」（コード・docs に文字列が出てこない＝骨格はこれから）。
+- **注意**：このフォルダは git リポジトリではない。バックアップ方針（git init／複製）はうのっち判断待ち。
+
+## コンセプト（うのっち指定 2026-12-15）
+
+- プレイヤーは**Administrator**。**FPS**視点。
+- **1プレイ完結**（TGS 試遊想定）。フルオートではなく、プレイヤーの手で1回遊ぶ。**チュートリアルなし**。
+- ステージは**立体**（高低差のある 3D 区画）。
+- **エージェントマシン3体＋臨時エージェントマシン1体**を活用してステージ内のインシデントを解決する。
+- エージェントが力不足の能力は、**プレイヤー（Administrator）がサポート**してインシデント解決を時短できる。
+- ステージプロップ・エージェントマシンは **Tripo 製**（無い間はプリミティブのグレーボックスで動く）。
+
+## 現在の実装（v0.2 — 2026-12-15 差し込み済み）
+
+v0.2 で「仮想マルチプレイ体験」仕様を反映：
+- **起点インシデント A–D**（冷却材減少・電力負荷増大・換気停止・制御系停止）→ 解決で配下の波及を未然防止
+- **波及アクシデント C1–C6**：冷凍庫 / 火災 / シャッター / 無酸素 / システムロック / エージェントマシン停止
+- **特攻アイテム 6種・最大3所持**（スポーン前にパッド、Fで使用）：消化器 / 耐寒スーツ / 酸素ボンベ / レンチ / カードキー / エナジー缶
+- **波及ライン**：起点→波及先への蛍光アーチ。残り時間で 緑→黄→赤
+- **演算余力 COMPUTE（暫定・T0〜T3の流れ）**：初期70/上限100、+0.4/秒回復。出動コスト FILLA20 / TERRA10 / LUNA5 / SOL40。不足なら出動不可→アイテム対応
+- HP制（火災で減少、0で ADMIN DOWN）、無酸素は押し戻し、冷凍庫は移動速度×0.35、シャッターはランプのバリア
+- エージェント属性：FILLA(低速・高推論)、TERRA(中)、LUNA(高速・低推論)、SOL-TEMP(45秒で出動・60秒稼働)
+
+詳細は `docs/DESIGN.md` の 7 章。
+
+## 環境とレンダーパイプライン（2026-12-17 20:05 時点）
+
+- **Unity 6000.7.0f1（6.7 LTS）/ URP 17.7.0**。エディタは `C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe`。
+- T4 は最初から URP。**BRP ではない**。`ProjectSettings/QualitySettings.asset` の `customRenderPipeline` で PC→`PC_RPAsset`、Mobile→`Mobile_RPAsset`（`GraphicsSettings.m_CustomRenderPipeline` は 0 で正常）。
+- Built-in RP は Unity 6.5 で非推奨、**6.7 LTS のライフサイクル中はサポート継続**、削除は Unity 7。6.7 化で移行が必要になったわけではない。
+- マテリアル: `Assets/OrdiaT4/Resources/Materials/` の14個は URP/Lit または URP/Unlit（12/16 21:12 の6.7アップグレード時に全ファイル書き換え）。Tripo 用 `Assets/OrdiaT4/Resources/Tripo/Materials/agent_{filla,terra,luna,sola}_lit.mat`（URP Lit）を 12/17 16:32 追加、テクスチャ `Tripo/Textures/agent_*/…basecolor.jpg` は 16:42、prefab は 17:18 更新。
+- `Assets/Editor/OrdiaT4AgentTools.cs`（12/17 17:15）: Tripo エージェント検証・修復用。メニュー `Ordia/T4/Agents/…`（Diagnose FBX / Capture Preview / Fix Visuals / Verify Prefabs / Capture Cardinal / Probe Lighting）。ゲームロジックは未変更。
+- WebGL ビルド: `Builds/WebGL/` を 12/17 18:57 に再生成（`Build/WebGL.data.br` 16.1MB、`WebGL.wasm.br` 6.99MB、`index.html` 6.4KB）。
+- 20:05 時点で Unity エディタは終了中。Editor.log の最終は 12/16 22:47（6.7 昇格時のインポート）。
+
+### 未確認（次にやること）
+
+- **6.7 化＋Tripo 差し替え後のマテリアルが見た目どおり生きているかは未検証**。Unity 起動 → `Ordia/T4/Agents/Capture Preview`（または `OrdiaT4AgentTools.BatchCapturePreview`）と `OrdiaT4ProjectBuilder.BatchValidateAll` で、URP Lit の色・発光・Tripo テクスチャ表示を実測する。
+
+## 以前の実装（T4 v0.1 グレーボックス）
+
+- Unity **6000.6.0f1**（URP / WebGL モジュールあり）+ Input System 1.20
+- Scene: `Assets/Scenes/OrdiaT4.unity`（`OrdiaT4App` が起動時にステージを実行時構築）
+- 実行時コード: `Assets/OrdiaT4/Runtime/`
+  - `OrdiaT4App.cs` — 進行管理・支援判定・HUD（OnGUI）・リスタート
+  - `PlayerFpsController.cs` — CharacterController FPS（WASD / マウス / Space / Shift）
+  - `AgentMachine.cs` — エージェントの飛行移動（ドック→現場→帰投）・状態
+  - `IncidentSite.cs` — インシデントの進捗・支援ゲート
+  - `OrdiaT4StageBuilder.cs` — マテリアル解決・プリミティブ生成・Tripo プレハブの読込
+  - `OrdiaT4Types.cs`
+- エディタ: `Assets/OrdiaT4/Editor/OrdiaT4ProjectBuilder.cs`
+  - `Ordia.T4.Editor.OrdiaT4ProjectBuilder.BatchPrepareAndValidate`
+  - `... BatchValidateAll` / `BatchBuildWindows` / `BatchBuildWebGL`
+
+## ゲームルール（v0.1）
+
+| 項目 | 値 |
+| --- | --- |
+| セッション | 150秒（`OrdiaT4App.SessionSeconds`） |
+| インシデント | 4件（A/B/C/D）。作業量 60/件、進捗50%で**支援ゲート** |
+| エージェント3体 | FILLA→A / TERRA→B / LUNA→C に自動出動 |
+| 臨時エージェント | SOL-TEMP。45秒経過で出動、D（未割当）へ。稼働60秒 |
+| プレイヤー支援 | 現場から半径5m以内で **E 長押し**。ゲート前: 支援メーター2.5秒で突破 / 作業中: 作業速度×2.2 |
+| 操作 | WASD / マウス / Space / Shift / E / R(リスタート) / Esc(カーソル) |
+| 終了 | 4件解決で SECTOR CLEAR（クリアタイム表示）／150秒で TIME UP |
+
+インシデント位置: A=(10,0,19) / B=(17,0,0) / C=(5,2.2,14) プラットフォーム上 / D=(-13,4.4,-8) ガントリー上。
+プレイヤー初期位置 (0,0.3,-17)。
+
+## 検証コマンド（PowerShell）
+
+```powershell
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe'
+& $unity -batchmode -nographics -quit -projectPath 'D:\ToolProjects\ordia-t4' `
+  -executeMethod Ordia.T4.Editor.OrdiaT4ProjectBuilder.BatchPrepareAndValidate `
+  -logFile 'D:\ToolProjects\ordia-t4\Logs\prepare.log'
+
+& $unity -batchmode -nographics -quit -projectPath 'D:\ToolProjects\ordia-t4' `
+  -executeMethod Ordia.T4.Editor.OrdiaT4ProjectBuilder.BatchBuildWindows `
+  -logFile 'D:\ToolProjects\ordia-t4\Logs\build-win.log'
+
+& $unity -batchmode -nographics -quit -projectPath 'D:\ToolProjects\ordia-t4' `
+  -executeMethod Ordia.T4.Editor.OrdiaT4ProjectBuilder.BatchBuildWebGL `
+  -logFile 'D:\ToolProjects\ordia-t4\Logs\build-webgl.log'
+```
+
+ログに `ORDIA_T4_VALIDATION: PASS` と `Build Finished, Result: Success.` が出れば成功。
+
+## Tripo アセットの差し込み口
+
+- プレハブは `Assets/OrdiaT4/Resources/Tripo/` に置く。
+  - `agent_filla` / `agent_terra` / `agent_luna` / `agent_temp`
+  - ステージプロップは今のところ未接続（`OrdiaT4StageBuilder.Cube` を置換する形で拡張）
+- `OrdiaT4StageBuilder.AgentVisual()` が `Resources.Load<GameObject>("Tripo/<key>")` を試し、無ければプリミティブを生成する。
+
+## ドキュメント
+
+- 設計メモ: `docs/DESIGN.md`
+- ビルド: `Builds/Windows/OrdiaT4.exe` / `Builds/WebGL/`
+- ログ: `Logs/`

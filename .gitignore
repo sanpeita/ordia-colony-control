@@ -1,0 +1,24 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]serSettings/
+[Bb]uilds/
+*.csproj
+*.sln
+*.slnx
+.vs/
+.idea/
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+sysinfo.txt
+# WebGL ビルドの副産物
+Data/
+# エージェント間の内部メモは公開リポジトリに置かない
+tripothon-resume-*.md
