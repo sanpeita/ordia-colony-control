@@ -68,8 +68,10 @@ namespace Ordia.T4.Editor
         {
             RunBatch("BUILD_WEBGL", () =>
             {
-                Assert(Application.unityVersion.StartsWith("6000.6.", StringComparison.Ordinal),
-                    "WebGL build requires Unity 6000.6.x (has WebGL module). actual=" + Application.unityVersion);
+                bool webglModuleVersion = Application.unityVersion.StartsWith("6000.6.", StringComparison.Ordinal)
+                    || Application.unityVersion.StartsWith("6000.7.", StringComparison.Ordinal);
+                Assert(webglModuleVersion,
+                    "WebGL build requires Unity 6000.6.x or 6000.7.x with the Web Build Support module. actual=" + Application.unityVersion);
                 EnsureMaterials();
                 CreateOrRepairScene();
                 ValidateAll();
