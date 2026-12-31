@@ -5,6 +5,8 @@ T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコード�
 
 ## 現在地（2026-12-31 マルコス実測）
 
+- **公開リポジトリ**：https://github.com/sanpeita/ordia-colony-control （public。Library/Builds/Logs/Data と内部メモは .gitignore 済み）
+
 - **エディタ**：Unity 6000.7.0f1 / URP 17.7.0。`BatchValidateAll` → `ORDIA_T4_VALIDATION: PASS / VALIDATE_ONLY`（12/31 実測）。
 - **シーン**：`Assets/Scenes/OrdiaT4.unity`（ライト＋`OrdiaT4App`）。実行時生成方式で v0.2 仕様が全部入り。
 - **アセット**：Tripo prefab 12点（agent_filla/terra/luna/sola ＋ 環境8点）、FBX 12点、STL 4点。
