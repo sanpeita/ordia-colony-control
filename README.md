@@ -11,11 +11,12 @@ T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコード�
 - **シーン**：`Assets/Scenes/OrdiaT4.unity`（ライト＋`OrdiaT4App`）。実行時生成方式で v0.2 仕様が全部入り。
 - **アセット**：Tripo prefab 12点（agent_filla/terra/luna/sola ＋ 環境8点）、FBX 12点、STL 4点。
   本人作ロボ `tripo_convert_adf36a25-…fbx` は保留のまま残置（未差し替え）。
-- **WebGL**：`Builds/WebGL` は 12/18 10:28 のもの（≒32.0MiB）。12/31 に http.server + ブラウザで再確認：
-  タイトル→Enter で開始→HUD（B RESOLVED / C WORKING 85% / D EN ROUTE SOL-TEMP、C1〜C6 遷移）まで動く。
-- **WebGL を作り直すとき**：6000.7.0f1 に WebGL モジュールが無いので 6000.6.0f1 へのコピー建てが必要（下の「環境とレンダーパイプライン」参照）。
+- **WebGL**：**6000.7.0f1 でビルド成功（12/31、33.3MB）**。`Builds/WebGL` は 6000.7 版、Day3 の 6000.6 版は `Builds/WebGL_day3_20261218` に退避。
+  12/31 に http.server + ブラウザで実測：タイトル→Enter で開始→HUD（B RESOLVED / C WORKING 85% / D EN ROUTE SOL-TEMP、C1〜C6 遷移）まで動く。
+  タイトル画面は Day3 ビルドとピクセル一致（平均差 0.01）＝見た目の退行なし。Tripo prefab 12点すべて `Resources.Load` 成功・FitHeight スケール正常（`[ORDIA_VIS]` ログで実測）。
+- **WebGL モジュール**：6000.7.0f1 に `webgl` を導入済み（12/31、DL 1.09GB／展開 5.87GB）。`BatchBuildWebGL` の版ガードは 6000.6.x / 6000.7.x を許容、`webGLDecompressionFallback: 1`。
 - **未着手**：新規レベル「First Shift」（コード・docs に文字列が出てこない＝骨格はこれから）。
-- **注意**：このフォルダは git リポジトリではない。バックアップ方針（git init／複製）はうのっち判断待ち。
+- **git**：このフォルダは public リポジトリ（上記）。大きな変更前は `git status` で戻り先を確認できる。
 
 ## コンセプト（うのっち指定 2026-12-15）
 
