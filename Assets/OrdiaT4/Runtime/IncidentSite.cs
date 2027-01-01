@@ -22,8 +22,9 @@ namespace Ordia.T4
         public AgentMachine assignedAgent;
         public IncidentPhase phase = IncidentPhase.Unassigned;
 
+        public Vector3 standPoint;
         public Vector3 MarkerPosition { get { return transform.position; } }
-        public Vector3 StandPoint { get { return transform.position + Vector3.up * 1.5f; } }
+        public Vector3 StandPoint { get { return standPoint == Vector3.zero ? transform.position : standPoint; } }
         public float Progress01 { get { return workNeeded <= 0f ? 0f : Mathf.Clamp01(progress / workNeeded); } }
 
         public bool IsBlocked { get { return false; } }

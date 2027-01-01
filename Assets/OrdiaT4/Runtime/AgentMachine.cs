@@ -97,7 +97,7 @@ namespace Ordia.T4
             }
 
             Vector3 pos = Vector3.MoveTowards(transform.position, goal, spd * Time.deltaTime);
-            float bob = Mathf.Sin(bobSeed * 2.1f) * 0.05f;
+            float bob = (Mathf.Sin(bobSeed * 2.1f) * 0.5f + 0.5f) * 0.05f;
             transform.position = new Vector3(pos.x, pos.y + bob, pos.z);
 
             if (phase == AgentPhase.EnRoute && target != null)

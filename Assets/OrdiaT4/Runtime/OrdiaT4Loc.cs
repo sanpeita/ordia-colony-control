@@ -32,8 +32,8 @@ namespace Ordia.T4
                 "ROOT INCIDENTS (A-D): AGENTS + YOUR [E] SUPPORT\nDISPATCH COSTS COMPUTE (CP) - IT REGENERATES OVER TIME\nWAVE LINES: GREEN / YELLOW / RED = TIME UNTIL CASCADE\nCASCADES: USE [F] WITH THE RIGHT ITEM, OR LET AN AGENT CLEAR IT\nWASD MOVE  MOUSE LOOK  SPACE JUMP  SHIFT SPRINT  R RESTART",
                 "起点インシデント (A-D): エージェントと [E] 支援で解決\n出動は演算余力 (CP) を消費 — 時間で回復\n波及ライン: 緑 / 黄 / 赤 = 波及発症までの残り時間\n波及アクシデント: 対応アイテムを [F] で使うか、エージェントに任せる\nWASD 移動  マウス 視点   SPACE ジャンプ   SHIFT ダッシュ   R リトライ");
             Add("title_hint",
-                "TAB SETTINGS    L LANGUAGE",
-                "TAB 設定    L 言語切替");
+                "TAB SETTINGS / INVENTORY    L LANGUAGE",
+                "TAB 設定・インベントリ    L 言語切替");
 
             // ---- HUD ----
             Add("sector", "ORDIA T4 // SECTOR 04", "ORDIA T4 // セクター 04");
@@ -42,7 +42,7 @@ namespace Ordia.T4
             Add("cp", "CP {0}/{1}", "CP {0}/{1}");
             Add("summary", "ROOT {0}/{1}   PREVENTED {2}   CLEARED {3}", "起点 {0}/{1}   未然防止 {2}   解決 {3}");
             Add("items", "ITEMS {0}/{1}", "アイテム {0}/{1}");
-            Add("hud_help", "[TAB] SETTINGS   [L] LANGUAGE", "[TAB] 設定   [L] 言語");
+            Add("hud_help", "[TAB] SETTINGS / ITEMS   [L] LANGUAGE", "[TAB] 設定・アイテム   [L] 言語");
 
             // ---- incident / cascade titles ----
             Add("inc_A", "COOLANT LEVEL LOW", "冷却材残量低下");
@@ -69,12 +69,20 @@ namespace Ordia.T4
             Add("st_agent", "AGENT {0}", "{0} 作業中");
 
             // ---- items ----
-            Add("it_extinguisher", "EXTINGUISHER", "消化器");
+            Add("it_extinguisher", "EXTINGUISHER", "消火器");
             Add("it_coldsuit", "COLD SUIT", "耐寒スーツ");
             Add("it_oxygen", "OXYGEN TANK", "酸素ボンベ");
             Add("it_wrench", "WRENCH", "レンチ");
             Add("it_cardkey", "CARD KEY", "カードキー");
             Add("it_energycan", "ENERGY CAN", "エナジー缶");
+
+            // ---- item effects (inventory) ----
+            Add("eff_extinguisher", "Extinguishes the FIRE cascade (C2)", "火災 (C2) を消火する");
+            Add("eff_coldsuit", "Neutralises the FREEZE ZONE (C1)", "冷凍域 (C1) を解除する");
+            Add("eff_oxygen", "Clears NO OXYGEN (C4) and blocks the oxygen push-back", "無酸素 (C4) を解除し、無酸素域の押し戻しを防ぐ");
+            Add("eff_wrench", "Releases the EMERGENCY SHUTTER (C3)", "非常シャッター (C3) を開放する");
+            Add("eff_cardkey", "Clears the SYSTEM LOCK (C5)", "システムロック (C5) を解除する");
+            Add("eff_energycan", "Restarts the downed agent robot (C6)", "停止したエージェントロボ (C6) を再起動する");
 
             // ---- banners ----
             Add("b_start", "SECTOR 04 // TRACE THE WAVE LINES", "セクター 04 // 波及ラインを追え");
@@ -107,6 +115,13 @@ namespace Ordia.T4
             Add("e_resume", "CLICK TO RESUME", "クリックで再開");
 
             // ---- settings ----
+            Add("tab_settings", "[1] SETTINGS", "[1] 設定");
+            Add("tab_inventory", "[2] INVENTORY", "[2] インベントリ");
+            Add("inv_held", "CARRIED ITEMS  {0}/{1}", "所持アイテム  {0}/{1}");
+            Add("inv_empty", "-- EMPTY --", "— 空き —");
+            Add("inv_all", "ITEM GUIDE   (\u25CF = carried)", "アイテム一覧   (\u25CF = 所持中)");
+            Add("inv_footer", "[TAB] NEXT / CLOSE    [1] SETTINGS    [2] INVENTORY    [L] LANGUAGE",
+                "[TAB] 切替 / 閉じる    [1] 設定    [2] インベントリ    [L] 言語");
             Add("set_title", "SETTINGS", "設定");
             Add("set_lang", "LANGUAGE  :  {0}", "言語  :  {0}");
             Add("set_lang_en", "ENGLISH", "ENGLISH");

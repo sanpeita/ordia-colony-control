@@ -62,7 +62,7 @@ namespace Ordia.T4
         private Material lineYellow;
         private Material lineRed;
         private bool worldBuilt;
-        private bool settingsOpen;
+        private int menuPage; // 0 = closed, 1 = settings, 2 = inventory
         private Camera playerCamera;
         private readonly List<Transform[]> waveArrows = new List<Transform[]>();
         private Mesh waveArrowMesh;
@@ -125,6 +125,26 @@ namespace Ordia.T4
                 default: return "-";
             }
         }
+
+        private static string ItemEffect(ItemKind k)
+        {
+            switch (k)
+            {
+                case ItemKind.Extinguisher: return OrdiaT4Loc.T("eff_extinguisher");
+                case ItemKind.ColdSuit: return OrdiaT4Loc.T("eff_coldsuit");
+                case ItemKind.OxygenTank: return OrdiaT4Loc.T("eff_oxygen");
+                case ItemKind.Wrench: return OrdiaT4Loc.T("eff_wrench");
+                case ItemKind.CardKey: return OrdiaT4Loc.T("eff_cardkey");
+                case ItemKind.EnergyCan: return OrdiaT4Loc.T("eff_energycan");
+                default: return "";
+            }
+        }
+
+        private static readonly ItemKind[] AllItems =
+        {
+            ItemKind.Extinguisher, ItemKind.ColdSuit, ItemKind.OxygenTank,
+            ItemKind.Wrench, ItemKind.CardKey, ItemKind.EnergyCan
+        };
 
         private static string ItemMat(ItemKind k)
         {
@@ -236,10 +256,10 @@ namespace Ordia.T4
             AddPickup(ItemKind.EnergyCan, new Vector3(5f, 0.05f, -14f));
 
             // ---- agents: FILLA (high cost / slow / high reasoning), TERRA (mid), LUNA (low / fast / low) ----
-            AgentMachine filla = CreateAgent("FILLA", "REASONING-HIGH", 2.8f, 4.0f, false, new Vector3(-2.5f, 1.2f, -12f), "agent_filla", "AccentCyan");
-            AgentMachine terra = CreateAgent("TERRA", "REASONING-MID", 3.8f, 3.0f, false, new Vector3(0f, 1.2f, -12f), "agent_terra", "AccentOrange");
-            AgentMachine luna = CreateAgent("LUNA", "REASONING-LOW", 5.6f, 2.0f, false, new Vector3(2.5f, 1.2f, -12f), "agent_luna", "AccentViolet");
-            tempAgent = CreateAgent("SOL-TEMP", "OMNI / ULTRA-COST", 4.5f, 8.0f, true, new Vector3(20f, 8f, -20f), "agent_temp", "AccentAmber");
+            AgentMachine filla = CreateAgent("FILLA", "REASONING-HIGH", 2.8f, 4.0f, false, new Vector3(-2.5f, 0f, -12f), "agent_filla", "AccentCyan");
+            AgentMachine terra = CreateAgent("TERRA", "REASONING-MID", 3.8f, 3.0f, false, new Vector3(0f, 0f, -12f), "agent_terra", "AccentOrange");
+            AgentMachine luna = CreateAgent("LUNA", "REASONING-LOW", 5.6f, 2.0f, false, new Vector3(2.5f, 0f, -12f), "agent_luna", "AccentViolet");
+            tempAgent = CreateAgent("SOL-TEMP", "OMNI / ULTRA-COST", 4.5f, 8.0f, true, new Vector3(20f, 0f, -20f), "agent_temp", "AccentAmber");
             tempAgent.gameObject.SetActive(false);
 
             filla.dispatchCost = CostFilla;
@@ -343,6 +363,7 @@ namespace Ordia.T4
             pillar.transform.localRotation = Quaternion.identity;
             OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, 1.7f, 0f), new Vector3(0.55f, 0.12f, 0.55f), Quaternion.Euler(0f, 45f, 0f), accentMat);
 
+            site.standPoint = ComputeStandPoint(pos);
             roots.Add(site);
             return site;
         }
@@ -366,6 +387,7 @@ namespace Ordia.T4
             pillar.transform.localRotation = Quaternion.identity;
             OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, 1.25f, 0f), new Vector3(0.4f, 0.1f, 0.4f), Quaternion.Euler(0f, 45f, 0f), accentMat);
 
+            site.standPoint = ComputeStandPoint(pos);
             cascades.Add(site);
             return site;
         }
@@ -382,6 +404,34 @@ namespace Ordia.T4
             pickupObjects.Add(go);
             pickupKinds.Add(kind);
             pickupTaken.Add(false);
+        }
+
+        /// <summary>地面の高さをレイで実測する（y 基準は originY）。</summary>
+        private static float SampleGroundBelow(Vector3 xz, float originY)
+        {
+            Physics.SyncTransforms();
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(xz.x, originY, xz.z), Vector3.down, out hit, 30f, ~0, QueryTriggerInteraction.Ignore))
+                return hit.point.y;
+            return originY;
+        }
+
+        /// <summary>インシデントのそば（障害物を避けた平地）にエージェントロボの立ち位置を作る。</summary>
+        private static Vector3 ComputeStandPoint(Vector3 markerPos)
+        {
+            float groundY = SampleGroundBelow(markerPos, markerPos.y + 0.1f);
+            Vector3 toCenter = new Vector3(-markerPos.x, 0f, -markerPos.z);
+            if (toCenter.sqrMagnitude < 0.01f) toCenter = Vector3.forward;
+            toCenter.Normalize();
+            float[] yaws = { 0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f };
+            for (int i = 0; i < yaws.Length; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, yaws[i], 0f) * toCenter;
+                Vector3 flat = markerPos + dir * 1.4f;
+                float y = SampleGroundBelow(flat, groundY + 2.5f);
+                if (Mathf.Abs(y - groundY) < 0.75f) return new Vector3(flat.x, y, flat.z);
+            }
+            return new Vector3(markerPos.x, groundY, markerPos.z);
         }
 
         private bool AssignAgent(AgentMachine agent, IncidentSite site)
@@ -410,10 +460,9 @@ namespace Ordia.T4
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
-        private void SetSettingsOpen(bool open)
+        private void ApplyMenuState()
         {
-            settingsOpen = open;
-            if (open)
+            if (menuPage != 0)
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
@@ -431,10 +480,25 @@ namespace Ordia.T4
             var kb = Keyboard.current;
             float dt = Time.deltaTime;
 
-            if (kb != null && kb.tabKey.wasPressedThisFrame) SetSettingsOpen(!settingsOpen);
-            if (kb != null && kb.lKey.wasPressedThisFrame) OrdiaT4Loc.Toggle();
-            if (settingsOpen)
+            if (kb != null && kb.tabKey.wasPressedThisFrame)
             {
+                menuPage = (menuPage + 1) % 3;
+                ApplyMenuState();
+            }
+            if (kb != null && kb.lKey.wasPressedThisFrame) OrdiaT4Loc.Toggle();
+            if (menuPage != 0)
+            {
+                if (kb != null)
+                {
+                    if (kb.digit1Key.wasPressedThisFrame) { menuPage = 1; ApplyMenuState(); }
+                    else if (kb.digit2Key.wasPressedThisFrame) { menuPage = 2; ApplyMenuState(); }
+                    else if (kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame
+                             || kb.qKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)
+                    {
+                        menuPage = menuPage == 1 ? 2 : 1;
+                        ApplyMenuState();
+                    }
+                }
                 if (player != null) player.InputEnabled = false;
                 return;
             }
@@ -877,6 +941,7 @@ namespace Ordia.T4
         private GUIStyle _title;
         private GUIStyle _bigLeft;
         private GUIStyle _nameTag;
+        private GUIStyle _tab;
         private Font _fontRegular;
         private Font _fontBold;
 
@@ -885,13 +950,13 @@ namespace Ordia.T4
             if (_label != null) return;
             _fontRegular = Resources.Load<Font>("Fonts/NotoSansJP-Regular");
             _fontBold = Resources.Load<Font>("Fonts/NotoSansJP-Bold");
-            int h = Mathf.Max(14, Screen.height / 48);
+            int h = Mathf.Max(16, Screen.height / 40);
             _label = new GUIStyle(GUI.skin.label);
             _label.fontSize = h;
             _label.normal.textColor = Color.white;
             if (_fontRegular != null) _label.font = _fontRegular;
             _small = new GUIStyle(_label);
-            _small.fontSize = Mathf.Max(11, h - 4);
+            _small.fontSize = Mathf.Max(13, h - 3);
             _big = new GUIStyle(_label);
             _big.fontSize = h * 2;
             _big.fontStyle = FontStyle.Bold;
@@ -903,10 +968,12 @@ namespace Ordia.T4
             _title.fontSize = h * 3;
             _title.alignment = TextAnchor.MiddleCenter;
             _nameTag = new GUIStyle(_label);
-            _nameTag.fontSize = Mathf.Max(11, h - 3);
+            _nameTag.fontSize = Mathf.Max(14, h - 2);
             _nameTag.alignment = TextAnchor.MiddleCenter;
             _nameTag.fontStyle = FontStyle.Bold;
             if (_fontBold != null) { _nameTag.font = _fontBold; _nameTag.fontStyle = FontStyle.Normal; }
+            _tab = new GUIStyle(_nameTag);
+            _tab.fontSize = Mathf.Max(15, h - 1);
         }
 
         private static void Bar(Rect r, float fill, Color color)
@@ -919,32 +986,48 @@ namespace Ordia.T4
             GUI.color = prev;
         }
 
-        private void DrawAgentName(AgentMachine a, float h, int fs)
+        /// <summary>ワールド座標に名前タグを描く（エージェントロボ名・アイテム名）。</summary>
+        private void DrawWorldTag(Vector3 worldPos, string text, Color color, float h, int fs, float maxDist)
         {
-            if (a == null || playerCamera == null) return;
-            if (!a.gameObject.activeInHierarchy) return;
-            Vector3 headPos = a.transform.position + Vector3.up * 1.95f;
-            Vector3 sp = playerCamera.WorldToScreenPoint(headPos);
+            if (playerCamera == null || string.IsNullOrEmpty(text)) return;
+            Vector3 sp = playerCamera.WorldToScreenPoint(worldPos);
             if (sp.z <= 0.2f) return;
-            if (sp.x < -80f || sp.x > Screen.width + 80f) return;
-            float cw = Mathf.Max(96f, fs * 5.2f);
-            float ch = fs * 1.45f;
+            if (maxDist > 0f && Vector3.Distance(playerCamera.transform.position, worldPos) > maxDist) return;
+            float cw = fs * (text.Length * 0.85f + 1.8f);
+            float ch = fs * 1.65f;
+            float left = sp.x - cw * 0.5f;
             float top = h - sp.y - ch;
-            if (top < -ch || top > h) return;
-            GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(new Rect(sp.x - cw * 0.32f, top, cw * 0.64f, ch), Texture2D.whiteTexture);
+            if (top < -ch || top > h || left > Screen.width || left + cw < 0f) return;
+            GUI.color = new Color(0f, 0f, 0f, 0.62f);
+            GUI.DrawTexture(new Rect(left + cw * 0.08f, top, cw * 0.84f, ch), Texture2D.whiteTexture);
+            GUI.color = color;
+            GUI.Label(new Rect(left, top, cw, ch), text, _nameTag);
             GUI.color = Color.white;
-            GUI.Label(new Rect(sp.x - cw * 0.5f, top, cw, ch), a.agentName, _nameTag);
         }
 
-        private void DrawSettings(float w, float h, int fs)
+        private void DrawAgentName(AgentMachine a, float h, int fs)
+        {
+            if (a == null || !a.gameObject.activeInHierarchy) return;
+            DrawWorldTag(a.transform.position + Vector3.up * 1.95f, a.agentName, Color.white, h, fs, 60f);
+        }
+
+        private void DrawTab(float x, float y, float w, float h, string label, bool active)
+        {
+            GUI.color = active ? new Color(0.20f, 0.55f, 0.70f, 0.95f) : new Color(0.12f, 0.16f, 0.22f, 0.92f);
+            GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
+            GUI.color = active ? Color.white : new Color(0.70f, 0.78f, 0.86f);
+            GUI.Label(new Rect(x, y, w, h), label, _tab);
+            GUI.color = Color.white;
+        }
+
+        private void DrawMenu(float w, float h, int fs)
         {
             GUI.color = new Color(0f, 0f, 0f, 0.78f);
             GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            float pw = Mathf.Min(w * 0.82f, fs * 30f);
-            float ph = fs * 14.5f;
+            float pw = Mathf.Min(w * 0.88f, fs * 42f);
+            float ph = Mathf.Min(h * 0.95f, fs * 30.5f);
             Rect panel = new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph);
             GUI.color = new Color(0.06f, 0.09f, 0.13f, 0.96f);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
@@ -953,21 +1036,80 @@ namespace Ordia.T4
             GUI.color = Color.white;
 
             float x = panel.x + fs;
-            float y = panel.y + fs * 0.8f;
-            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 3.2f), OrdiaT4Loc.T("set_title"), _bigLeft);
-            y += fs * 3.2f;
+            float y = panel.y + fs * 0.7f;
+            float cw = panel.width - fs * 2f;
+            float tabW = cw * 0.42f;
+            DrawTab(x, y, tabW, fs * 2.2f, OrdiaT4Loc.T("tab_settings"), menuPage == 1);
+            DrawTab(x + tabW + fs * 0.4f, y, tabW, fs * 2.2f, OrdiaT4Loc.T("tab_inventory"), menuPage == 2);
+            y += fs * 3.0f;
+
+            if (menuPage == 1) DrawSettingsBody(x, y, cw, fs);
+            else DrawInventoryBody(x, y, cw, fs);
+
+            GUI.color = new Color(0.8f, 0.88f, 0.95f);
+            GUI.Label(new Rect(x, panel.y + panel.height - fs * 1.8f, cw, fs * 1.5f), OrdiaT4Loc.T("inv_footer"), _small);
+            GUI.color = Color.white;
+        }
+
+        private void DrawSettingsBody(float x, float y, float cw, int fs)
+        {
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, y, cw, fs * 2.8f), OrdiaT4Loc.T("set_title"), _bigLeft);
+            y += fs * 2.7f;
 
             string langName = OrdiaT4Loc.Japanese ? OrdiaT4Loc.T("set_lang_ja") : OrdiaT4Loc.T("set_lang_en");
             GUI.color = new Color(0.55f, 0.95f, 1f);
-            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.8f), OrdiaT4Loc.F("set_lang", langName), _label);
-            y += fs * 1.9f;
+            GUI.Label(new Rect(x, y, cw, fs * 1.9f), OrdiaT4Loc.F("set_lang", langName), _label);
+            y += fs * 2.0f;
             GUI.color = new Color(0.85f, 0.92f, 1f);
-            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.5f), OrdiaT4Loc.T("set_lang_hint"), _small);
-            y += fs * 2.8f;
-            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 4.2f), OrdiaT4Loc.T("set_controls"), _small);
-            y += fs * 4.6f;
+            GUI.Label(new Rect(x, y, cw, fs * 1.5f), OrdiaT4Loc.T("set_lang_hint"), _small);
+            y += fs * 2.6f;
+            GUI.Label(new Rect(x, y, cw, fs * 4.6f), OrdiaT4Loc.T("set_controls"), _small);
+            y += fs * 5.0f;
             GUI.color = Color.white;
-            GUI.Label(new Rect(x, y, panel.width - fs * 2f, fs * 1.6f), OrdiaT4Loc.T("set_close"), _small);
+            GUI.Label(new Rect(x, y, cw, fs * 1.6f), OrdiaT4Loc.T("set_close"), _small);
+        }
+
+        private void DrawInventoryBody(float x, float y, float cw, int fs)
+        {
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, y, cw, fs * 2.4f), OrdiaT4Loc.F("inv_held", inventory.Count, MaxItems), _bigLeft);
+            y += fs * 2.3f;
+
+            for (int i = 0; i < MaxItems; i++)
+            {
+                GUI.color = new Color(0f, 0f, 0f, 0.45f);
+                GUI.DrawTexture(new Rect(x, y, cw, fs * 2.85f), Texture2D.whiteTexture);
+                if (i < inventory.Count)
+                {
+                    GUI.color = Color.white;
+                    GUI.Label(new Rect(x + fs * 0.4f, y + fs * 0.05f, cw, fs * 1.9f), "\u25CF " + ItemName(inventory[i]), _label);
+                    GUI.color = new Color(0.75f, 0.9f, 1f);
+                    GUI.Label(new Rect(x + fs * 1.1f, y + fs * 1.7f, cw, fs * 1.5f), ItemEffect(inventory[i]), _small);
+                }
+                else
+                {
+                    GUI.color = new Color(0.55f, 0.6f, 0.68f);
+                    GUI.Label(new Rect(x + fs * 0.4f, y + fs * 0.1f, cw, fs * 1.9f), OrdiaT4Loc.T("inv_empty"), _small);
+                }
+                y += fs * 3.05f;
+            }
+
+            y += fs * 0.4f;
+            GUI.color = new Color(0.85f, 0.92f, 1f);
+            GUI.Label(new Rect(x, y, cw, fs * 1.7f), OrdiaT4Loc.T("inv_all"), _label);
+            y += fs * 1.8f;
+
+            for (int i = 0; i < AllItems.Length; i++)
+            {
+                ItemKind k = AllItems[i];
+                bool held = inventory.Contains(k);
+                GUI.color = held ? new Color(0.60f, 1f, 0.80f) : new Color(0.85f, 0.88f, 0.92f);
+                string line = (held ? "\u25CF " : "\u25CB ") + ItemName(k) + "  \u2014  " + ItemEffect(k);
+                GUI.Label(new Rect(x, y, cw, fs * 1.6f), line, _small);
+                y += fs * 1.7f;
+            }
+            GUI.color = Color.white;
         }
 
         private void OnGUI()
@@ -975,49 +1117,49 @@ namespace Ordia.T4
             EnsureStyles();
             float w = Screen.width;
             float h = Screen.height;
-            int fs = Mathf.Max(14, Screen.height / 48);
+            int fs = Mathf.Max(16, Screen.height / 40);
 
             if (phase == Phase.Title)
             {
                 GUI.color = new Color(0f, 0f, 0f, 0.72f);
                 GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(0f, h * 0.18f, w, fs * 4), "ORDIA T4", _title);
-                GUI.Label(new Rect(0f, h * 0.32f, w, fs * 3.2f), OrdiaT4Loc.T("title_sub"), _big);
-                GUI.Label(new Rect(0f, h * 0.44f, w, fs * 3.2f), OrdiaT4Loc.T("start"), _big);
-                GUI.Label(new Rect(0f, h * 0.60f, w, fs * 7f), OrdiaT4Loc.T("title_help"), _small);
-                GUI.Label(new Rect(0f, h * 0.85f, w, fs * 2.2f), OrdiaT4Loc.T("title_hint"), _small);
-                if (settingsOpen) DrawSettings(w, h, fs);
+                GUI.Label(new Rect(0f, h * 0.15f, w, fs * 4), "ORDIA T4", _title);
+                GUI.Label(new Rect(0f, h * 0.29f, w, fs * 3.2f), OrdiaT4Loc.T("title_sub"), _big);
+                GUI.Label(new Rect(0f, h * 0.41f, w, fs * 3.2f), OrdiaT4Loc.T("start"), _big);
+                GUI.Label(new Rect(0f, h * 0.56f, w, fs * 8.5f), OrdiaT4Loc.T("title_help"), _small);
+                GUI.Label(new Rect(0f, h * 0.87f, w, fs * 2.2f), OrdiaT4Loc.T("title_hint"), _small);
+                if (menuPage != 0) DrawMenu(w, h, fs);
                 return;
             }
 
             // top bar
             GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(new Rect(0f, 0f, w, fs * 2.4f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0f, 0f, w, fs * 2.5f), Texture2D.whiteTexture);
             GUI.color = Color.white;
             int tl = Mathf.CeilToInt(TimeLeft);
-            GUI.Label(new Rect(fs, fs * 0.5f, w * 0.34f, fs * 1.6f), OrdiaT4Loc.T("sector"), _label);
-            GUI.Label(new Rect(w * 0.30f, fs * 0.5f, w * 0.16f, fs * 1.6f), OrdiaT4Loc.F("time", (tl / 60).ToString("00") + ":" + (tl % 60).ToString("00")), _label);
-            GUI.Label(new Rect(w * 0.46f, fs * 0.5f, w * 0.12f, fs * 1.6f), OrdiaT4Loc.F("hp", Mathf.CeilToInt(hp)), _label);
-            GUI.Label(new Rect(w * 0.54f, fs * 0.5f, w * 0.16f, fs * 1.6f), OrdiaT4Loc.F("cp", Mathf.CeilToInt(compute), (int)ComputeMax), _label);
-            GUI.Label(new Rect(w * 0.70f, fs * 0.5f, w * 0.30f, fs * 1.6f),
+            GUI.Label(new Rect(fs * 0.7f, fs * 0.45f, w * 0.27f, fs * 1.7f), OrdiaT4Loc.T("sector"), _label);
+            GUI.Label(new Rect(w * 0.29f, fs * 0.45f, w * 0.14f, fs * 1.7f), OrdiaT4Loc.F("time", (tl / 60).ToString("00") + ":" + (tl % 60).ToString("00")), _label);
+            GUI.Label(new Rect(w * 0.44f, fs * 0.45f, w * 0.10f, fs * 1.7f), OrdiaT4Loc.F("hp", Mathf.CeilToInt(hp)), _label);
+            GUI.Label(new Rect(w * 0.53f, fs * 0.45f, w * 0.14f, fs * 1.7f), OrdiaT4Loc.F("cp", Mathf.CeilToInt(compute), (int)ComputeMax), _label);
+            GUI.Label(new Rect(w * 0.67f, fs * 0.45f, w * 0.33f, fs * 1.7f),
                 OrdiaT4Loc.F("summary", clearedRoots, roots.Count, preventedCount, clearedCascades), _label);
 
-            // root list (right top)
-            float panelW = Mathf.Max(320f, w * 0.28f);
+            // root list (right top) — bigger text
+            float panelW = Mathf.Max(400f, w * 0.36f);
             float listX = w - panelW;
-            float y = fs * 3.0f;
-            float rowH = fs * 3.2f;
+            float y = fs * 2.9f;
+            float rowH = fs * 4.0f;
             for (int i = 0; i < roots.Count; i++)
             {
                 var r = roots[i];
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(new Rect(listX, y, panelW - 8f, rowH - 4f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(listX + fs * 0.5f, y + 2f, panelW, fs * 1.5f), r.id + "  " + OrdiaT4Loc.Incident(r.id, r.title), _small);
-                GUI.Label(new Rect(listX + fs * 0.5f, y + fs * 1.3f, panelW * 0.7f, fs * 1.5f), r.StatusLabel, _small);
+                GUI.Label(new Rect(listX + fs * 0.5f, y, panelW - fs, fs * 1.7f), r.id + "  " + OrdiaT4Loc.Incident(r.id, r.title), _label);
+                GUI.Label(new Rect(listX + fs * 0.5f, y + fs * 1.6f, panelW * 0.75f, fs * 1.5f), r.StatusLabel, _small);
                 Color c = r.resolved ? new Color(0.3f, 0.9f, 0.5f) : new Color(0.3f, 0.75f, 0.95f);
-                Bar(new Rect(listX + fs * 0.5f, y + rowH - fs * 1.15f, panelW - fs * 1.4f, fs * 0.55f), r.Progress01, c);
+                Bar(new Rect(listX + fs * 0.5f, y + rowH - fs * 1.1f, panelW - fs * 1.4f, fs * 0.5f), r.Progress01, c);
                 y += rowH;
             }
 
@@ -1039,26 +1181,32 @@ namespace Ordia.T4
                 }
                 else { col = new Color(1f, 0.35f, 0.25f); label += OrdiaT4Loc.T("st_active"); }
                 GUI.color = col;
-                GUI.Label(new Rect(listX + fs * 0.5f, y, panelW, fs * 1.4f), label, _small);
-                y += fs * 1.55f;
+                GUI.Label(new Rect(listX + fs * 0.5f, y, panelW - fs, fs * 1.7f), label, _label);
+                y += fs * 1.8f;
             }
             GUI.color = Color.white;
 
-            // agent name tags (world -> screen)
+            // world tags: agents + item pads
             if (phase == Phase.Playing)
             {
                 for (int i = 0; i < agents.Count; i++) DrawAgentName(agents[i], h, fs);
                 DrawAgentName(tempAgent, h, fs);
+                for (int i = 0; i < pickupObjects.Count; i++)
+                {
+                    if (pickupTaken[i] || pickupObjects[i] == null) continue;
+                    DrawWorldTag(pickupObjects[i].transform.position + Vector3.up * 1.65f,
+                        ItemName(pickupKinds[i]), new Color(1f, 0.94f, 0.62f), h, fs, 26f);
+                }
             }
 
             // inventory (bottom left)
-            GUI.Label(new Rect(fs, h - fs * 3.2f, w * 0.6f, fs * 1.5f), OrdiaT4Loc.F("items", inventory.Count, MaxItems), _label);
+            GUI.Label(new Rect(fs, h - fs * 3.5f, w * 0.6f, fs * 1.7f), OrdiaT4Loc.F("items", inventory.Count, MaxItems), _label);
             string inv = "";
             for (int i = 0; i < inventory.Count; i++) inv += (i > 0 ? "  |  " : "") + ItemName(inventory[i]);
-            if (inv.Length > 0) GUI.Label(new Rect(fs, h - fs * 1.9f, w * 0.6f, fs * 1.5f), inv, _small);
+            if (inv.Length > 0) GUI.Label(new Rect(fs, h - fs * 2.1f, w * 0.6f, fs * 1.6f), inv, _small);
 
-            // settings hint (bottom right)
-            GUI.Label(new Rect(w - fs * 14f, h - fs * 1.8f, fs * 13f, fs * 1.4f), OrdiaT4Loc.T("hud_help"), _small);
+            // menu hint (bottom right)
+            GUI.Label(new Rect(w - fs * 20f, h - fs * 1.9f, fs * 19f, fs * 1.5f), OrdiaT4Loc.T("hud_help"), _small);
 
             // center prompt / crosshair
             GUI.color = new Color(1f, 1f, 1f, 0.85f);
@@ -1110,7 +1258,7 @@ namespace Ordia.T4
                 GUI.Label(new Rect(0f, h * 0.66f, w, fs * 3.2f), OrdiaT4Loc.T("e_retry"), _big);
             }
 
-            if (phase == Phase.Playing && !settingsOpen && Cursor.lockState != CursorLockMode.Locked)
+            if (phase == Phase.Playing && menuPage == 0 && Cursor.lockState != CursorLockMode.Locked)
             {
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(new Rect(0f, h * 0.42f, w, fs * 3f), Texture2D.whiteTexture);
@@ -1118,7 +1266,7 @@ namespace Ordia.T4
                 GUI.Label(new Rect(0f, h * 0.44f, w, fs * 3.2f), OrdiaT4Loc.T("e_resume"), _big);
             }
 
-            if (settingsOpen) DrawSettings(w, h, fs);
+            if (menuPage != 0) DrawMenu(w, h, fs);
         }
     }
 }

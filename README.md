@@ -16,6 +16,7 @@ T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコード�
   タイトル画面は Day3 ビルドとピクセル一致（平均差 0.01）＝見た目の退行なし。Tripo prefab 12点すべて `Resources.Load` 成功・FitHeight スケール正常（`[ORDIA_VIS]` ログで実測）。
 - **WebGL モジュール**：6000.7.0f1 に `webgl` を導入済み（12/31、DL 1.09GB／展開 5.87GB）。`BatchBuildWebGL` の版ガードは 6000.6.x / 6000.7.x を許容、`webGLDecompressionFallback: 1`。
 - **UI（2026-12-31 追加、WebGL 実機確認済み）**：`Tab` 設定パネル（開いている間は入力オフ＋タイマー停止）／`L` で JP/EN 切替（文字列は `OrdiaT4Loc` に集約、初期言語はシステム言語）／Noto Sans JP Regular・Bold を `Assets/OrdiaT4/Resources/Fonts/` に同梱（SIL OFL）／波及ラインに三角形の矢印2個（起点→波及先、カメラ向きビルボード、ラインと同色）／エージェントロボの頭上に名前タグ（FILLA / TERRA / LUNA / SOL-TEMP）。WebGL ビルドは 40.2MB（フォント +約7MB）。
+- **2027-01-01 改訂（4点）**：①エージェントロボの浮きを解消（ドック y=1.2→0、`IncidentSite.StandPoint` を `+up*1.5` から **レイで実測した地面の立ち位置**へ。`ComputeStandPoint` が中心方向へ 1.4m オフセットし、段差 ±0.75m 以内の候補を8方向から選ぶ）②移動は **Transform の直線 MoveTowards（NavMesh 未使用）**＝障害物は貫通する（現状仕様）③アイテムパッド上に名前タグ（黄色）、`Tab` で 設定→インベントリ→閉じる を循環（`[1]`/`[2]`/`←→`/`Q E` でも切替）、インベントリに所持3枠と全6種の効果一覧 ④右上リストの文字を拡大（`fs = max(16, Screen.h/40)`、ルートは _label 16px、パネル幅 400px）
 - **未着手**：新規レベル「First Shift」（コード・docs に文字列が出てこない＝骨格はこれから）。
 - **git**：このフォルダは public リポジトリ（上記）。大きな変更前は `git status` で戻り先を確認できる。
 
