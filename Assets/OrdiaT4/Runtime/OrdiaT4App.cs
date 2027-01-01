@@ -71,6 +71,7 @@ namespace Ordia.T4
         private NavMeshData navData;
         private NavMeshDataInstance navInstance;
         private int nearPickupIndex = -1;
+        private float playerLogTimer;
         private Rect tagBlock;
 
         private IncidentSite focusRoot;
@@ -704,6 +705,20 @@ namespace Ordia.T4
 
             if (player != null) player.InputEnabled = true;
             elapsed += dt;
+
+            // ---- verification log: player position / A-L0 and C4-L0 proximity ----
+            playerLogTimer -= dt;
+            if (playerLogTimer <= 0f && player != null)
+            {
+                playerLogTimer = 1.5f;
+                Vector3 lp = player.transform.position;
+                bool underL1 = lp.x > -1f && lp.x < 13f && lp.z > 8f && lp.z < 18f && lp.y < 2f;
+                Debug.Log("ORDIA_PLAYER: t=" + elapsed.ToString("F1")
+                    + " pos=(" + lp.x.ToString("F1") + "," + lp.y.ToString("F1") + "," + lp.z.ToString("F1") + ")"
+                    + " underL1=" + (underL1 ? "Y" : "N")
+                    + " nearC4=" + (Vector3.Distance(lp, new Vector3(2f, 0.05f, 12f)) < 3f ? "Y" : "N")
+                    + " nearA=" + (Vector3.Distance(lp, new Vector3(10f, 0.05f, 19f)) < 3f ? "Y" : "N"));
+            }
 
             // ---- temporary agent (SOL) deployment ----
             if (!tempDeployed && elapsed >= TempActivateAt)
