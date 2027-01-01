@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -52,6 +53,7 @@ namespace Ordia.T4
         private readonly List<ItemKind> pickupKinds = new List<ItemKind>();
         private readonly List<bool> pickupTaken = new List<bool>();
         private readonly List<ItemKind> inventory = new List<ItemKind>();
+        private readonly List<Transform> pickupArt = new List<Transform>();
 
         private AgentMachine tempAgent;
         private AgentMachine agentDownVictim;
@@ -66,6 +68,10 @@ namespace Ordia.T4
         private Camera playerCamera;
         private readonly List<Transform[]> waveArrows = new List<Transform[]>();
         private Mesh waveArrowMesh;
+        private NavMeshData navData;
+        private NavMeshDataInstance navInstance;
+        private int nearPickupIndex = -1;
+        private Rect tagBlock;
 
         private IncidentSite focusRoot;
         private IncidentSite focusCascade;
@@ -90,6 +96,7 @@ namespace Ordia.T4
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             if (player != null) player.InputEnabled = false;
+            AgentMachine.SimulationRunning = false;
         }
 
         public void ShowBanner(string message)
@@ -123,6 +130,20 @@ namespace Ordia.T4
                 case ItemKind.CardKey: return OrdiaT4Loc.T("it_cardkey");
                 case ItemKind.EnergyCan: return OrdiaT4Loc.T("it_energycan");
                 default: return "-";
+            }
+        }
+
+        private static string ItemArtKey(ItemKind k)
+        {
+            switch (k)
+            {
+                case ItemKind.Extinguisher: return "item_extinguisher";
+                case ItemKind.ColdSuit: return "item_coldsuit";
+                case ItemKind.OxygenTank: return "item_oxygen";
+                case ItemKind.Wrench: return "item_wrench";
+                case ItemKind.CardKey: return "item_cardkey";
+                case ItemKind.EnergyCan: return "item_energycan";
+                default: return "";
             }
         }
 
@@ -210,6 +231,9 @@ namespace Ordia.T4
             shutterBarrier = OrdiaT4StageBuilder.Cube(stageRoot, "ShutterBarrier", new Vector3(-13f, 3.1f, 4.5f), new Vector3(4.4f, 2.6f, 0.5f), Quaternion.identity, "Wall");
             shutterBarrier.SetActive(false);
 
+            // ---- NavMesh (runtime bake from stage colliders) ----
+            BuildNavMesh();
+
             // ---- player ----
             GameObject pgo = new GameObject("Player");
             pgo.transform.position = new Vector3(0f, 0.3f, -17f);
@@ -271,9 +295,6 @@ namespace Ordia.T4
             agents.Add(terra);
             agents.Add(luna);
 
-            AssignAgent(filla, rootA);
-            AssignAgent(terra, rootB);
-            AssignAgent(luna, rootC);
 
             // ---- wave lines (root -> cascade) + direction arrows ----
             waveArrowMesh = BuildArrowMesh();
@@ -330,6 +351,42 @@ namespace Ordia.T4
             AddEnvProp("comm_antenna", new Vector3(11.6f, 2.2f, 12.8f), -20f, 1.8f);
             AddEnvProp("greenhouse_dome", new Vector3(1.6f, 0f, 20.6f), 0f, 1.6f);
             AddEnvProp("oxygen_tank", new Vector3(5.2f, 0f, 9.6f), 90f, 0.9f);
+
+            // ---- stage structure (Tripo, decorative only / no colliders) ----
+            // support columns under PlatformL1 (top y=2.2)
+            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 10.5f), 0f, 1.85f);
+            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 10.5f), 90f, 1.85f);
+            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 16f), 0f, 1.85f);
+            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 16f), 90f, 1.85f);
+            // support columns under PlatformL2 (top y=4.4)
+            AddEnvProp("stage_pillar", new Vector3(-16f, 0f, -8f), 0f, 4.05f);
+            AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -8f), 90f, 4.05f);
+            AddEnvProp("stage_pillar", new Vector3(-16f, 0f, -1f), 0f, 4.05f);
+            AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -1f), 90f, 4.05f);
+            // railings on PlatformL1 edges
+            AddEnvProp("stage_railing", new Vector3(3f, 2.2f, 17.85f), 0f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(8.5f, 2.2f, 17.85f), 0f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(12.85f, 2.2f, 11f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(12.85f, 2.2f, 15f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.2f, 11f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.2f, 16f), 90f, 1.0f);
+            // railings on PlatformL2 edges (leave the ramp mouth open)
+            AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -8f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -3f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-8.15f, 4.4f, -8f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-8.15f, 4.4f, -3f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-17f, 4.4f, 0.85f), 0f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-9.2f, 4.4f, 0.85f), 0f, 1.0f);
+            // control console + pipe runs + overhead gantry + cargo crates
+            AddEnvProp("stage_console", new Vector3(-10.6f, 4.4f, -9.8f), 180f, 1.25f);
+            AddEnvProp("stage_pipes", new Vector3(16.5f, 0f, 21.0f), 0f, 2.4f);
+            AddEnvProp("stage_pipes", new Vector3(21.0f, 0f, 10f), 90f, 2.4f);
+            AddEnvProp("stage_pipes", new Vector3(-21.0f, 0f, -14f), -90f, 2.4f);
+            AddEnvProp("stage_pipes", new Vector3(-10f, 0f, -21.0f), 180f, 2.4f);
+            AddEnvProp("stage_gantry", new Vector3(6f, 4.9f, 4.2f), 0f, 1.9f);
+            AddEnvProp("stage_crates", new Vector3(10.8f, 0f, -14.4f), 15f, 1.5f);
+            AddEnvProp("stage_crates", new Vector3(-16.6f, 0f, 15f), -25f, 1.5f);
+            AddEnvProp("stage_crates", new Vector3(11.2f, 2.2f, 16.6f), 40f, 1.35f);
         }
 
         private void AddEnvProp(string key, Vector3 pos, float yaw, float height)
@@ -364,6 +421,8 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, 1.7f, 0f), new Vector3(0.55f, 0.12f, 0.55f), Quaternion.Euler(0f, 45f, 0f), accentMat);
 
             site.standPoint = ComputeStandPoint(pos);
+            site.level = LevelOf(MarkerGroundY(pos));
+            AddLevelShaft(site, pos, accentMat);
             roots.Add(site);
             return site;
         }
@@ -388,8 +447,27 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, 1.25f, 0f), new Vector3(0.4f, 0.1f, 0.4f), Quaternion.Euler(0f, 45f, 0f), accentMat);
 
             site.standPoint = ComputeStandPoint(pos);
+            site.level = LevelOf(MarkerGroundY(pos));
+            AddLevelShaft(site, pos, accentMat);
             cascades.Add(site);
             return site;
+        }
+
+        /// <summary>高所のマーカーが「地上のどこにあるか」を示す縦線と床のリング。</summary>
+        private void AddLevelShaft(IncidentSite site, Vector3 markerPos, string accentMat)
+        {
+            float groundY = MarkerGroundY(markerPos);
+            if (markerPos.y - groundY < 0.3f) return;
+            LineRenderer lr = OrdiaT4StageBuilder.CreateLine(stageRoot, "LevelShaft_" + site.id, 0.07f);
+            lr.positionCount = 2;
+            lr.enabled = true;
+            lr.sharedMaterial = OrdiaT4StageBuilder.Mat(accentMat);
+            lr.startColor = Color.white;
+            lr.endColor = Color.white;
+            lr.SetPosition(0, new Vector3(markerPos.x, groundY + 0.02f, markerPos.z));
+            lr.SetPosition(1, markerPos);
+            OrdiaT4StageBuilder.Cylinder(stageRoot, "LevelRing_" + site.id,
+                new Vector3(markerPos.x, groundY + 0.03f, markerPos.z), new Vector3(1.6f, 0.015f, 1.6f), accentMat);
         }
 
         private void AddPickup(ItemKind kind, Vector3 pos)
@@ -400,10 +478,51 @@ namespace Ordia.T4
             go.transform.position = pos;
             string mat = ItemMat(kind);
             OrdiaT4StageBuilder.Cylinder(go.transform, "Pad", new Vector3(0f, 0.06f, 0f), new Vector3(0.9f, 0.05f, 0.9f), mat);
-            OrdiaT4StageBuilder.Cube(go.transform, "Item", new Vector3(0f, 0.85f, 0f), new Vector3(0.34f, 0.34f, 0.34f), Quaternion.Euler(25f, 35f, 0f), mat);
+            GameObject artRoot = new GameObject("Art");
+            artRoot.transform.SetParent(go.transform, false);
+            artRoot.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+            GameObject art = OrdiaT4StageBuilder.PickupVisual(ItemArtKey(kind), 0.6f);
+            if (art != null)
+            {
+                art.transform.SetParent(artRoot.transform, false);
+                art.transform.localPosition = Vector3.zero;
+            }
+            else
+            {
+                OrdiaT4StageBuilder.Cube(artRoot.transform, "Item", new Vector3(0f, 0.12f, 0f), new Vector3(0.34f, 0.34f, 0.34f), Quaternion.Euler(25f, 35f, 0f), mat);
+            }
+            pickupArt.Add(artRoot.transform);
             pickupObjects.Add(go);
             pickupKinds.Add(kind);
             pickupTaken.Add(false);
+        }
+
+        private void BuildNavMesh()
+        {
+            Physics.SyncTransforms();
+            Bounds bounds = new Bounds(new Vector3(0f, 4f, 0f), new Vector3(52f, 16f, 52f));
+            NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
+            settings.agentRadius = 0.45f;
+            settings.agentHeight = 1.7f;
+            settings.agentSlope = 45f;
+            settings.agentClimb = 0.5f;
+            settings.minRegionArea = 2f;
+            var sources = new List<NavMeshBuildSource>();
+            var markups = new List<NavMeshBuildMarkup>();
+            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+            navData = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            if (navData != null)
+            {
+                navInstance = NavMesh.AddNavMeshData(navData);
+                Debug.Log("ORDIA_NAV: built, sources=" + sources.Count);
+            }
+        }
+
+        private static int LevelOf(float groundY)
+        {
+            if (groundY < 1.0f) return 0;
+            if (groundY < 3.2f) return 1;
+            return 2;
         }
 
         /// <summary>地面の高さをレイで実測する（y 基準は originY）。</summary>
@@ -417,9 +536,14 @@ namespace Ordia.T4
         }
 
         /// <summary>インシデントのそば（障害物を避けた平地）にエージェントロボの立ち位置を作る。</summary>
+        private static float MarkerGroundY(Vector3 markerPos)
+        {
+            return SampleGroundBelow(markerPos, markerPos.y + 0.1f);
+        }
+
         private static Vector3 ComputeStandPoint(Vector3 markerPos)
         {
-            float groundY = SampleGroundBelow(markerPos, markerPos.y + 0.1f);
+            float groundY = MarkerGroundY(markerPos);
             Vector3 toCenter = new Vector3(-markerPos.x, 0f, -markerPos.z);
             if (toCenter.sqrMagnitude < 0.01f) toCenter = Vector3.forward;
             toCenter.Normalize();
@@ -452,6 +576,11 @@ namespace Ordia.T4
             elapsed = 0f;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+            AgentMachine.SimulationRunning = true;
+            for (int i = 0; i < agents.Count && i < roots.Count; i++)
+            {
+                if (agents[i].target == null) AssignAgent(agents[i], roots[i]);
+            }
             ShowBanner(OrdiaT4Loc.T("b_start"));
         }
 
@@ -505,7 +634,7 @@ namespace Ordia.T4
 
             if (phase == Phase.Title)
             {
-                if ((kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                if ((kb != null && kb.enterKey.wasPressedThisFrame)
                     || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame))
                 {
                     StartRun();
@@ -515,6 +644,7 @@ namespace Ordia.T4
 
             if (phase == Phase.Cleared || phase == Phase.TimeUp || phase == Phase.AdminDown)
             {
+                AgentMachine.SimulationRunning = false;
                 if (kb != null && kb.rKey.wasPressedThisFrame) Restart();
                 return;
             }
@@ -720,19 +850,41 @@ namespace Ordia.T4
                 }
             }
 
-            // ---- pickups ----
+            // ---- pickup spin ----
+            for (int i = 0; i < pickupArt.Count && i < pickupObjects.Count; i++)
+            {
+                if (pickupTaken[i] || pickupArt[i] == null) continue;
+                pickupArt[i].Rotate(0f, 45f * dt, 0f, Space.World);
+            }
+
+            // ---- pickups: stand near one and press [E] ----
+            nearPickupIndex = -1;
+            float nearBest = 2.2f;
             for (int i = 0; i < pickupObjects.Count; i++)
             {
-                if (pickupTaken[i]) continue;
-                if (inventory.Count >= MaxItems) continue;
-                float d = Vector3.Distance(new Vector3(ppos.x, 0f, ppos.z), new Vector3(pickupObjects[i].transform.position.x, 0f, pickupObjects[i].transform.position.z));
-                float dy = Mathf.Abs(ppos.y - pickupObjects[i].transform.position.y);
-                if (d < 1.5f && dy < 2f)
+                if (pickupTaken[i] || pickupObjects[i] == null) continue;
+                Vector3 pp = pickupObjects[i].transform.position;
+                float d = Vector3.Distance(new Vector3(ppos.x, 0f, ppos.z), new Vector3(pp.x, 0f, pp.z));
+                if (d < nearBest && Mathf.Abs(ppos.y - pp.y) < 2.5f)
                 {
+                    nearBest = d;
+                    nearPickupIndex = i;
+                }
+            }
+            if (kb != null && kb.eKey.wasPressedThisFrame && nearPickupIndex >= 0)
+            {
+                if (inventory.Count < MaxItems)
+                {
+                    int i = nearPickupIndex;
                     pickupTaken[i] = true;
                     pickupObjects[i].SetActive(false);
                     inventory.Add(pickupKinds[i]);
                     ShowBanner(OrdiaT4Loc.F("b_picked_up", ItemName(pickupKinds[i]), inventory.Count, MaxItems));
+                    nearPickupIndex = -1;
+                }
+                else
+                {
+                    ShowBanner(OrdiaT4Loc.T("b_inventory_full"));
                 }
             }
 
@@ -998,6 +1150,7 @@ namespace Ordia.T4
             float left = sp.x - cw * 0.5f;
             float top = h - sp.y - ch;
             if (top < -ch || top > h || left > Screen.width || left + cw < 0f) return;
+            if (new Rect(left, top, cw, ch).Overlaps(tagBlock)) return;
             GUI.color = new Color(0f, 0f, 0f, 0.62f);
             GUI.DrawTexture(new Rect(left + cw * 0.08f, top, cw * 0.84f, ch), Texture2D.whiteTexture);
             GUI.color = color;
@@ -1009,6 +1162,15 @@ namespace Ordia.T4
         {
             if (a == null || !a.gameObject.activeInHierarchy) return;
             DrawWorldTag(a.transform.position + Vector3.up * 1.95f, a.agentName, Color.white, h, fs, 60f);
+        }
+
+        private void DrawLevelTag(float x, float y, int level, int fs)
+        {
+            Color c = level == 0 ? new Color(0.75f, 0.85f, 0.95f) : (level == 1 ? new Color(0.45f, 0.9f, 1f) : new Color(1f, 0.8f, 0.4f));
+            Color prev = GUI.color;
+            GUI.color = c;
+            GUI.Label(new Rect(x, y, fs * 3.6f, fs * 1.6f), "[L" + level + "]", _small);
+            GUI.color = prev;
         }
 
         private void DrawTab(float x, float y, float w, float h, string label, bool active)
@@ -1156,7 +1318,8 @@ namespace Ordia.T4
                 GUI.color = new Color(0f, 0f, 0f, 0.5f);
                 GUI.DrawTexture(new Rect(listX, y, panelW - 8f, rowH - 4f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(listX + fs * 0.5f, y, panelW - fs, fs * 1.7f), r.id + "  " + OrdiaT4Loc.Incident(r.id, r.title), _label);
+                GUI.Label(new Rect(listX + fs * 0.5f, y, panelW - fs * 4.2f, fs * 1.7f), r.id + "  " + OrdiaT4Loc.Incident(r.id, r.title), _label);
+                DrawLevelTag(listX + panelW - fs * 3.9f, y + fs * 0.05f, r.level, fs);
                 GUI.Label(new Rect(listX + fs * 0.5f, y + fs * 1.6f, panelW * 0.75f, fs * 1.5f), r.StatusLabel, _small);
                 Color c = r.resolved ? new Color(0.3f, 0.9f, 0.5f) : new Color(0.3f, 0.75f, 0.95f);
                 Bar(new Rect(listX + fs * 0.5f, y + rowH - fs * 1.1f, panelW - fs * 1.4f, fs * 0.5f), r.Progress01, c);
@@ -1169,7 +1332,7 @@ namespace Ordia.T4
             {
                 var c = cascades[i];
                 Color col = Color.white;
-                string label = c.id + "  " + OrdiaT4Loc.Incident(c.id, c.title) + "  ";
+                string label = c.id + "  " + OrdiaT4Loc.Incident(c.id, c.title) + "  " + OrdiaT4Loc.T("lv_" + c.level) + "  ";
                 if (c.prevented) { col = new Color(0.55f, 0.9f, 0.6f); label += OrdiaT4Loc.T("st_prevented"); }
                 else if (c.resolved) { col = new Color(0.55f, 0.9f, 0.6f); label += OrdiaT4Loc.T("st_cleared"); }
                 else if (!c.cascadeActive)
@@ -1187,6 +1350,7 @@ namespace Ordia.T4
             GUI.color = Color.white;
 
             // world tags: agents + item pads
+            tagBlock = new Rect(listX - fs, 0f, w - listX + fs, y + fs * 0.6f);
             if (phase == Phase.Playing)
             {
                 for (int i = 0; i < agents.Count; i++) DrawAgentName(agents[i], h, fs);
@@ -1196,6 +1360,22 @@ namespace Ordia.T4
                     if (pickupTaken[i] || pickupObjects[i] == null) continue;
                     DrawWorldTag(pickupObjects[i].transform.position + Vector3.up * 1.65f,
                         ItemName(pickupKinds[i]), new Color(1f, 0.94f, 0.62f), h, fs, 26f);
+                }
+                for (int i = 0; i < roots.Count; i++)
+                {
+                    var r = roots[i];
+                    if (r.resolved) continue;
+                    DrawWorldTag(r.transform.position + Vector3.up * 2.35f,
+                        r.id + " " + OrdiaT4Loc.Incident(r.id, r.title) + " " + OrdiaT4Loc.T("lv_" + r.level),
+                        new Color(0.85f, 0.95f, 1f), h, fs, 24f);
+                }
+                for (int i = 0; i < cascades.Count; i++)
+                {
+                    var c = cascades[i];
+                    if (c.resolved || c.prevented) continue;
+                    DrawWorldTag(c.transform.position + Vector3.up * 1.85f,
+                        c.id + " " + OrdiaT4Loc.Incident(c.id, c.title) + " " + OrdiaT4Loc.T("lv_" + c.level),
+                        new Color(1f, 0.9f, 0.8f), h, fs, 22f);
                 }
             }
 
@@ -1213,7 +1393,12 @@ namespace Ordia.T4
             GUI.Label(new Rect(w * 0.5f - fs, h * 0.5f - fs, fs * 2f, fs * 2f), "+", _label);
             GUI.color = Color.white;
 
-            if (focusRoot != null && phase == Phase.Playing)
+            if (phase == Phase.Playing && nearPickupIndex >= 0 && nearPickupIndex < pickupKinds.Count)
+            {
+                GUI.Label(new Rect(0f, h * 0.70f, w, fs * 3.2f),
+                    OrdiaT4Loc.F("p_pickup", ItemName(pickupKinds[nearPickupIndex])), _big);
+            }
+            else if (focusRoot != null && phase == Phase.Playing)
             {
                 GUI.Label(new Rect(0f, h * 0.70f, w, fs * 3.2f),
                     OrdiaT4Loc.F("p_support", focusRoot.id, Mathf.RoundToInt(focusRoot.Progress01 * 100f)), _big);

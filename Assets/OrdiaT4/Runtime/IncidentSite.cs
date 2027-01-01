@@ -15,6 +15,7 @@ namespace Ordia.T4
         public bool cascadeActive;
         public bool prevented;
         public float zoneRadius = 4.5f;
+        public int level;
 
         public float workNeeded = 100f;
         public float progress;

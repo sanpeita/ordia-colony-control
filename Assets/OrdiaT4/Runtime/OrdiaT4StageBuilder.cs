@@ -158,6 +158,16 @@ namespace Ordia.T4
             return FitHeight(root, targetHeight);
         }
 
+        /// <summary>アイテムのTripoプレハブ（Resources/Tripo/&lt;key&gt;）。無ければ null。</summary>
+        public static GameObject PickupVisual(string key, float targetHeight)
+        {
+            GameObject prefab = Resources.Load<GameObject>("Tripo/" + key);
+            if (prefab == null) return null;
+            GameObject inst = Object.Instantiate(prefab);
+            inst.name = key + "_tripo";
+            return FitHeight(inst, targetHeight);
+        }
+
         public static GameObject FitHeight(GameObject inst, float targetHeight)
         {
             var renderers = inst.GetComponentsInChildren<Renderer>();

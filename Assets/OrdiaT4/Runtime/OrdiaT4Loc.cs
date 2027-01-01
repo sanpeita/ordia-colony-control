@@ -32,8 +32,8 @@ namespace Ordia.T4
                 "ROOT INCIDENTS (A-D): AGENTS + YOUR [E] SUPPORT\nDISPATCH COSTS COMPUTE (CP) - IT REGENERATES OVER TIME\nWAVE LINES: GREEN / YELLOW / RED = TIME UNTIL CASCADE\nCASCADES: USE [F] WITH THE RIGHT ITEM, OR LET AN AGENT CLEAR IT\nWASD MOVE  MOUSE LOOK  SPACE JUMP  SHIFT SPRINT  R RESTART",
                 "起点インシデント (A-D): エージェントと [E] 支援で解決\n出動は演算余力 (CP) を消費 — 時間で回復\n波及ライン: 緑 / 黄 / 赤 = 波及発症までの残り時間\n波及アクシデント: 対応アイテムを [F] で使うか、エージェントに任せる\nWASD 移動  マウス 視点   SPACE ジャンプ   SHIFT ダッシュ   R リトライ");
             Add("title_hint",
-                "TAB SETTINGS / INVENTORY    L LANGUAGE",
-                "TAB 設定・インベントリ    L 言語切替");
+                "ENTER / CLICK TO START    TAB SETTINGS / INVENTORY    L LANGUAGE",
+                "ENTER / クリックで開始    TAB 設定・インベントリ    L 言語切替");
 
             // ---- HUD ----
             Add("sector", "ORDIA T4 // SECTOR 04", "ORDIA T4 // セクター 04");
@@ -103,6 +103,11 @@ namespace Ordia.T4
             Add("p_support", "[E] HOLD TO SUPPORT ROOT {0}  ({1}%)", "[E] 長押しで起点 {0} を支援  ({1}%)");
             Add("p_use_item", "[F] USE {0}", "[F] {0} を使う");
             Add("p_need_item", "NEED {0} - FIND ITEM PAD", "{0} が必要 — アイテムパッドへ");
+            Add("p_pickup", "[E] PICK UP  {0}", "[E] {0} を取得");
+            Add("b_inventory_full", "INVENTORY FULL (3/3) - USE OR DROP FIRST", "インベントリ満杯 (3/3) — 先に使う");
+            Add("lv_0", "L0", "L0");
+            Add("lv_1", "L1", "L1");
+            Add("lv_2", "L2", "L2");
 
             // ---- end ----
             Add("e_cleared", "SECTOR CLEAR", "セクタークリア");

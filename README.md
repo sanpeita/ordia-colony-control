@@ -17,6 +17,14 @@ T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコード�
 - **WebGL モジュール**：6000.7.0f1 に `webgl` を導入済み（12/31、DL 1.09GB／展開 5.87GB）。`BatchBuildWebGL` の版ガードは 6000.6.x / 6000.7.x を許容、`webGLDecompressionFallback: 1`。
 - **UI（2026-12-31 追加、WebGL 実機確認済み）**：`Tab` 設定パネル（開いている間は入力オフ＋タイマー停止）／`L` で JP/EN 切替（文字列は `OrdiaT4Loc` に集約、初期言語はシステム言語）／Noto Sans JP Regular・Bold を `Assets/OrdiaT4/Resources/Fonts/` に同梱（SIL OFL）／波及ラインに三角形の矢印2個（起点→波及先、カメラ向きビルボード、ラインと同色）／エージェントロボの頭上に名前タグ（FILLA / TERRA / LUNA / SOL-TEMP）。WebGL ビルドは 40.2MB（フォント +約7MB）。
 - **2027-01-01 改訂（4点）**：①エージェントロボの浮きを解消（ドック y=1.2→0、`IncidentSite.StandPoint` を `+up*1.5` から **レイで実測した地面の立ち位置**へ。`ComputeStandPoint` が中心方向へ 1.4m オフセットし、段差 ±0.75m 以内の候補を8方向から選ぶ）②移動は **Transform の直線 MoveTowards（NavMesh 未使用）**＝障害物は貫通する（現状仕様）③アイテムパッド上に名前タグ（黄色）、`Tab` で 設定→インベントリ→閉じる を循環（`[1]`/`[2]`/`←→`/`Q E` でも切替）、インベントリに所持3枠と全6種の効果一覧 ④右上リストの文字を拡大（`fs = max(16, Screen.h/40)`、ルートは _label 16px、パネル幅 400px）
+- **2027-01-01 追加改訂（6点）**：
+  - **NavMesh 導入**：`BuildNavMesh()` がステージの PhysicsCollider からランタイムでベイク（`NavMeshBuilder.CollectSources` → `BuildNavMeshData` → `NavMesh.AddNavMeshData`、agent radius .45 / height 1.7 / slope 45 / climb .5、built-in AI モジュールのみ・パッケージ不要）。`AgentMachine` は `NavMeshAgent` に置換（`SetDestination`、到着は remainingDistance<=1.0、回転は手動 Slerp、NavMesh が無い時は旧 MoveTowards にフォールバック）。ボブは visual 子の localPosition に移動。
+  - **アイテム取得は [E]**：近く（2.2m・高低差2.5m以内）のパッドに `[E] <名前> を取得` プロンプト → E で取得。満杯時は「インベントリ満杯」バナー。自動取得は廃止。
+  - **階層の明示**：インシデントを `[L0]（地上）/ [L1]（PlatformL1, 2.2m）/ [L2]（PlatformL2, 4.4m）` で表示（HUD右リスト・カスケード行・ワールドタグ）。高所マーカーには床まで伸びる縦線（LevelShaft）と床面リングを追加。
+  - **タイトル画面のシミュレーション停止**：`AgentMachine.SimulationRunning` を Title/結果画面で false にし、初回出動は `StartRun()` で実行。Space キーは開始トリガーから外した（Enter かクリックのみ）。
+  - **Tripo 新アセット12点**（`docs/tripo-evidence-2027-01-01.md` に task_id/model_id/export 記録）：アイテム6点 `item_extinguisher / item_coldsuit / item_oxygen / item_wrench / item_cardkey / item_energycan`、ステージ6点 `stage_pillar / stage_railing / stage_console / stage_pipes / stage_gantry / stage_crates`。`Assets/Resources/Generated/*.fbx` → `OrdiaT4TripoImport.BatchImport`（env `ORDIA_IMPORT_KEYS`）で `Resources/Tripo/<key>.prefab` 化。
+  - アイテムパッドは Tripo prefab を 0.6m 高で表示し 45°/s で回転、名前タグ付き。ステージは支柱8本・手すり12本・コンソール・配管4本・ガントリー・クレート3組を追加（**コライダーなしの装飾**なのでゲーム進行には影響しない）。
+  - ワールドタグは右上HUD領域と重ならないよう `tagBlock` で除外。
 - **未着手**：新規レベル「First Shift」（コード・docs に文字列が出てこない＝骨格はこれから）。
 - **git**：このフォルダは public リポジトリ（上記）。大きな変更前は `git status` で戻り先を確認できる。
 

@@ -1,9 +1,13 @@
 ﻿using UnityEngine;
+using UnityEngine.AI;
 
 namespace Ordia.T4
 {
     public class AgentMachine : MonoBehaviour
     {
+        /// <summary>タイトル画面・結果画面では false。エージェントロボを止める。</summary>
+        public static bool SimulationRunning = true;
+
         public string agentName = "AGENT";
         public string capability = "FREE";
         public float speed = 4.6f;
@@ -16,6 +20,10 @@ namespace Ordia.T4
 
         private Vector3 dockPosition;
         private float bobSeed;
+        private Transform visualRoot;
+        private NavMeshAgent nav;
+        private Vector3 lastGoal;
+        private bool hasGoal;
 
         public void Init(string displayName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, GameObject visual)
         {
@@ -29,11 +37,32 @@ namespace Ordia.T4
             transform.position = dock;
             phase = AgentPhase.Docked;
             hasArrived = false;
+            hasGoal = false;
+
+            nav = GetComponent<NavMeshAgent>();
+            if (nav == null) nav = gameObject.AddComponent<NavMeshAgent>();
+            nav.radius = 0.45f;
+            nav.height = 1.7f;
+            nav.speed = speed;
+            nav.acceleration = 30f;
+            nav.angularSpeed = 720f;
+            nav.stoppingDistance = 0.6f;
+            nav.autoBraking = true;
+            nav.updateRotation = false;
+            nav.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+
+            NavMeshHit hit;
+            if (NavMesh.SamplePosition(dock, out hit, 8f, NavMesh.AllAreas))
+            {
+                nav.Warp(hit.position);
+            }
+
             if (visual != null)
             {
                 visual.transform.SetParent(transform, false);
                 visual.transform.localPosition = Vector3.zero;
                 visual.transform.localRotation = Quaternion.identity;
+                visualRoot = visual.transform;
             }
         }
 
@@ -41,6 +70,7 @@ namespace Ordia.T4
         {
             target = site;
             hasArrived = false;
+            hasGoal = false;
             phase = AgentPhase.EnRoute;
         }
 
@@ -48,30 +78,44 @@ namespace Ordia.T4
         {
             target = null;
             hasArrived = false;
+            hasGoal = false;
             phase = AgentPhase.Docked;
         }
 
         public void SendHome()
         {
+            target = null;
+            hasGoal = false;
             phase = AgentPhase.Done;
         }
 
         public void StopWorking()
         {
             phase = AgentPhase.Stopped;
+            if (nav != null && nav.enabled && nav.isOnNavMesh) nav.isStopped = true;
         }
 
         public void Revive()
         {
             if (phase != AgentPhase.Stopped) return;
+            if (nav != null && nav.enabled && nav.isOnNavMesh) nav.isStopped = false;
+            hasGoal = false;
             if (target != null) phase = hasArrived ? AgentPhase.Working : AgentPhase.EnRoute;
             else phase = AgentPhase.Docked;
         }
 
         void Update()
         {
+            if (!SimulationRunning) return;
             if (phase == AgentPhase.Stopped) return;
+
             bobSeed += Time.deltaTime;
+            if (visualRoot != null)
+            {
+                float bob = (Mathf.Sin(bobSeed * 2.1f) * 0.5f + 0.5f) * 0.05f;
+                visualRoot.localPosition = new Vector3(0f, bob, 0f);
+            }
+
             Vector3 goal;
             float spd;
             switch (phase)
@@ -96,9 +140,44 @@ namespace Ordia.T4
                     return;
             }
 
+            bool navReady = nav != null && nav.enabled && nav.isOnNavMesh;
+
+            if (navReady)
+            {
+                nav.speed = spd;
+                if (!hasGoal || (goal - lastGoal).sqrMagnitude > 0.04f)
+                {
+                    nav.SetDestination(goal);
+                    lastGoal = goal;
+                    hasGoal = true;
+                }
+
+                if (phase == AgentPhase.EnRoute && target != null)
+                {
+                    bool arrivedByNav = !nav.pathPending && nav.remainingDistance <= 1.0f;
+                    bool arrivedByDistance = Vector3.Distance(transform.position, goal) < 1.0f;
+                    if (arrivedByNav || arrivedByDistance)
+                    {
+                        hasArrived = true;
+                        phase = AgentPhase.Working;
+                        hasGoal = false;
+                    }
+                }
+
+                Vector3 look;
+                if (phase == AgentPhase.Working || phase == AgentPhase.Waiting) look = target.MarkerPosition - transform.position;
+                else look = nav.desiredVelocity;
+                look.y = 0f;
+                if (look.sqrMagnitude > 0.02f)
+                {
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look.normalized), Time.deltaTime * 5f);
+                }
+                return;
+            }
+
+            // ---- fallback (NavMesh が無いとき): 直線移動 ----
             Vector3 pos = Vector3.MoveTowards(transform.position, goal, spd * Time.deltaTime);
-            float bob = (Mathf.Sin(bobSeed * 2.1f) * 0.5f + 0.5f) * 0.05f;
-            transform.position = new Vector3(pos.x, pos.y + bob, pos.z);
+            transform.position = pos;
 
             if (phase == AgentPhase.EnRoute && target != null)
             {
