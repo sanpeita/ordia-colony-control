@@ -168,6 +168,27 @@ namespace Ordia.T4
             return FitHeight(inst, targetHeight);
         }
 
+        /// <summary>地面置きの演出物（フットプリント基準で拡縮し、底面を pos.y に合わせる）。prefab が無ければ null。</summary>
+        public static GameObject GroundPropVisual(string key, Vector3 pos, float yaw, float footprint)
+        {
+            GameObject prefab = Resources.Load<GameObject>("Tripo/" + key);
+            if (prefab == null) return null;
+            GameObject inst = Object.Instantiate(prefab);
+            inst.name = key + "_tripo";
+            inst.transform.position = pos;
+            inst.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            var renderers = inst.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return inst;
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            float flat = Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.z));
+            inst.transform.localScale *= footprint / flat;
+            b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            inst.transform.position += new Vector3(pos.x - b.center.x, pos.y - b.min.y, pos.z - b.center.z);
+            return inst;
+        }
+
         public static GameObject FitHeight(GameObject inst, float targetHeight)
         {
             var renderers = inst.GetComponentsInChildren<Renderer>();

@@ -199,6 +199,8 @@ namespace Ordia.T4
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = 28f;
             RenderSettings.fogEndDistance = 90f;
+            Material sky = Resources.Load<Material>("Sky/ColonySkybox");
+            if (sky != null) RenderSettings.skybox = sky;
 
             stageRoot = new GameObject("Stage").transform;
 
@@ -208,8 +210,8 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "WallEast", new Vector3(22.5f, 3f, 0f), new Vector3(1f, 6f, 46f), Quaternion.identity, "Wall");
             OrdiaT4StageBuilder.Cube(stageRoot, "WallWest", new Vector3(-22.5f, 3f, 0f), new Vector3(1f, 6f, 46f), Quaternion.identity, "Wall");
 
-            OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL1", new Vector3(6f, 2.0f, 13f), new Vector3(14f, 0.4f, 10f), Quaternion.identity, "Platform");
-            OrdiaT4StageBuilder.Cube(stageRoot, "RampL1", new Vector3(6f, 1.02f, 6f), new Vector3(4f, 0.3f, 4.9f), Quaternion.Euler(-28.8f, 0f, 0f), "Ramp");
+            OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL1", new Vector3(6f, 2.6f, 13f), new Vector3(14f, 0.4f, 10f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "RampL1", new Vector3(6f, 1.27f, 5.5f), new Vector3(4f, 0.3f, 6.0f), Quaternion.Euler(-28.8f, 0f, 0f), "Ramp");
 
             OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL2", new Vector3(-13f, 4.2f, -5f), new Vector3(10f, 0.4f, 12f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "RampL2", new Vector3(-13f, 2.12f, 5f), new Vector3(4f, 0.3f, 9.6f), Quaternion.Euler(28.8f, 0f, 0f), "Ramp");
@@ -222,7 +224,7 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover5", new Vector3(-4f, 0.75f, 13f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover6", new Vector3(1f, 0.9f, 17.5f), new Vector3(1.6f, 1.8f, 1.6f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "GantryBox", new Vector3(-17f, 5.15f, -9.5f), new Vector3(1.4f, 1.5f, 1.4f), Quaternion.identity, "Cover");
-            OrdiaT4StageBuilder.Cube(stageRoot, "L1Box", new Vector3(11f, 2.8f, 16f), new Vector3(1.4f, 1.2f, 1.4f), Quaternion.identity, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, "L1Box", new Vector3(11f, 3.4f, 16f), new Vector3(1.4f, 1.2f, 1.4f), Quaternion.identity, "Cover");
 
             // ---- environment props (Day2 Tripo prefabs; greybox fallback when missing) ----
             AddEnvProps();
@@ -230,6 +232,8 @@ namespace Ordia.T4
             // emergency shutter barrier (blocked until a Shutter cascade activates)
             shutterBarrier = OrdiaT4StageBuilder.Cube(stageRoot, "ShutterBarrier", new Vector3(-13f, 3.1f, 4.5f), new Vector3(4.4f, 2.6f, 0.5f), Quaternion.identity, "Wall");
             shutterBarrier.SetActive(false);
+
+            Debug.Log("ORDIA_LAYOUT: PlatformL1 top=2.80 bottom=2.40; RampL1 center=(6,1.27,5.5) size=(4,0.3,6.0)");
 
             // ---- NavMesh (runtime bake from stage colliders) ----
             BuildNavMesh();
@@ -258,18 +262,24 @@ namespace Ordia.T4
             player.Init(camGo.transform);
 
             // ---- root incidents ----
-            IncidentSite rootA = AddRoot("A", "COOLANT LEVEL LOW", "Coolant dropped below spec", new Vector3(10f, 0.05f, 19f), "AccentCyan");
-            IncidentSite rootB = AddRoot("B", "POWER LOAD RISING", "Grid load increasing", new Vector3(17f, 0.05f, 0f), "AccentOrange");
-            IncidentSite rootC = AddRoot("C", "VENTILATION STOPPED", "Air circulation halted", new Vector3(5f, 2.25f, 14f), "AccentViolet");
-            IncidentSite rootD = AddRoot("D", "CONTROL SYSTEM STOPPED", "Control unit offline", new Vector3(-13f, 4.45f, -8f), "AccentAmber");
+            IncidentSite rootA = AddRoot("A", "COOLANT LEVEL LOW", "Coolant dropped below spec", new Vector3(10f, 0.05f, 19f), "AccentCyan", "incident_pump_a", 1.4f, 0f);
+            IncidentSite rootB = AddRoot("B", "POWER LOAD RISING", "Grid load increasing", new Vector3(17f, 0.05f, 0f), "AccentOrange", "incident_panel_b", 1.8f, 180f);
+            IncidentSite rootC = AddRoot("C", "VENTILATION STOPPED", "Air circulation halted", new Vector3(5f, 2.85f, 14f), "AccentViolet", "incident_vent_c", 1.0f, 0f);
+            IncidentSite rootD = AddRoot("D", "CONTROL SYSTEM STOPPED", "Control unit offline", new Vector3(-13f, 4.45f, -8f), "AccentAmber", "incident_console_d", 1.3f, 90f);
 
             // ---- cascade accidents (kind, parent root, position, delay from session start) ----
-            AddCascade("C1", "FREEZE ZONE", AccidentKind.Cold, rootA, new Vector3(8f, 2.25f, 12f), 22f, "AccentCyan");
+            AddCascade("C1", "FREEZE ZONE", AccidentKind.Cold, rootA, new Vector3(8f, 2.85f, 12f), 22f, "AccentCyan");
             AddCascade("C2", "FIRE", AccidentKind.Fire, rootB, new Vector3(15f, 0.05f, 4f), 28f, "AccentOrange");
             AddCascade("C3", "EMERGENCY SHUTTER", AccidentKind.Shutter, rootB, new Vector3(-13f, 3.5f, 4.5f), 34f, "AccentAmber");
             AddCascade("C4", "NO OXYGEN", AccidentKind.NoOxygen, rootC, new Vector3(2f, 0.05f, 12f), 30f, "AccentViolet");
             AddCascade("C5", "SYSTEM LOCK", AccidentKind.SystemLock, rootD, new Vector3(-15.5f, 4.45f, -4f), 36f, "AccentAmber");
             AddCascade("C6", "AGENT DOWN", AccidentKind.AgentDown, rootD, new Vector3(-13f, 4.45f, -8f), 48f, "AccentWhite");
+
+            // ---- root incident area set-dressing (Tripo, decorative) ----
+            AddGroundProp("fx_coolant_spill_a", new Vector3(10.5f, 0.05f, 20.2f), 0f, 2.0f);
+            AddGroundProp("fx_scorch_b", new Vector3(15.9f, 0.05f, -0.8f), 0f, 1.6f);
+            AddGroundProp("fx_broken_duct_c", new Vector3(3.7f, 2.85f, 13.1f), 0f, 2.2f);
+            AddGroundProp("fx_cable_bundle_d", new Vector3(-11.9f, 4.45f, -9.0f), 0f, 1.8f);
 
             // ---- item pickups (6 kinds, 3 can be carried) ----
             AddPickup(ItemKind.Extinguisher, new Vector3(-5f, 0.05f, -14f));
@@ -348,28 +358,28 @@ namespace Ordia.T4
             AddEnvProp("supply_crate", new Vector3(8.0f, 0f, -13.5f), 20f, 1.3f);
             AddEnvProp("cooling_tower", new Vector3(14.6f, 0f, 17.2f), -30f, 2.1f);
             AddEnvProp("habitat_module", new Vector3(-8.6f, 0f, 19.6f), 15f, 1.9f);
-            AddEnvProp("comm_antenna", new Vector3(11.6f, 2.2f, 12.8f), -20f, 1.8f);
+            AddEnvProp("comm_antenna", new Vector3(11.6f, 2.8f, 12.8f), -20f, 1.8f);
             AddEnvProp("greenhouse_dome", new Vector3(1.6f, 0f, 20.6f), 0f, 1.6f);
             AddEnvProp("oxygen_tank", new Vector3(5.2f, 0f, 9.6f), 90f, 0.9f);
 
             // ---- stage structure (Tripo, decorative only / no colliders) ----
             // support columns under PlatformL1 (top y=2.2)
-            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 10.5f), 0f, 1.85f);
-            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 10.5f), 90f, 1.85f);
-            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 16f), 0f, 1.85f);
-            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 16f), 90f, 1.85f);
+            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 10.5f), 0f, 2.45f);
+            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 10.5f), 90f, 2.45f);
+            AddEnvProp("stage_pillar", new Vector3(2f, 0f, 16f), 0f, 2.45f);
+            AddEnvProp("stage_pillar", new Vector3(10f, 0f, 16f), 90f, 2.45f);
             // support columns under PlatformL2 (top y=4.4)
             AddEnvProp("stage_pillar", new Vector3(-16f, 0f, -8f), 0f, 4.05f);
             AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -8f), 90f, 4.05f);
             AddEnvProp("stage_pillar", new Vector3(-16f, 0f, -1f), 0f, 4.05f);
             AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -1f), 90f, 4.05f);
             // railings on PlatformL1 edges
-            AddEnvProp("stage_railing", new Vector3(3f, 2.2f, 17.85f), 0f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(8.5f, 2.2f, 17.85f), 0f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(12.85f, 2.2f, 11f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(12.85f, 2.2f, 15f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.2f, 11f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.2f, 16f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(3f, 2.8f, 17.85f), 0f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(8.5f, 2.8f, 17.85f), 0f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(12.85f, 2.8f, 11f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(12.85f, 2.8f, 15f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.8f, 11f), 90f, 1.0f);
+            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.8f, 16f), 90f, 1.0f);
             // railings on PlatformL2 edges (leave the ramp mouth open)
             AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -8f), 90f, 1.0f);
             AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -3f), 90f, 1.0f);
@@ -383,10 +393,16 @@ namespace Ordia.T4
             AddEnvProp("stage_pipes", new Vector3(21.0f, 0f, 10f), 90f, 2.4f);
             AddEnvProp("stage_pipes", new Vector3(-21.0f, 0f, -14f), -90f, 2.4f);
             AddEnvProp("stage_pipes", new Vector3(-10f, 0f, -21.0f), 180f, 2.4f);
-            AddEnvProp("stage_gantry", new Vector3(6f, 4.9f, 4.2f), 0f, 1.9f);
+            AddEnvProp("stage_gantry", new Vector3(6f, 5.5f, 4.2f), 0f, 1.9f);
             AddEnvProp("stage_crates", new Vector3(10.8f, 0f, -14.4f), 15f, 1.5f);
             AddEnvProp("stage_crates", new Vector3(-16.6f, 0f, 15f), -25f, 1.5f);
-            AddEnvProp("stage_crates", new Vector3(11.2f, 2.2f, 16.6f), 40f, 1.35f);
+            AddEnvProp("stage_crates", new Vector3(11.2f, 2.8f, 16.6f), 40f, 1.35f);
+        }
+
+        private void AddGroundProp(string key, Vector3 pos, float yaw, float footprint)
+        {
+            GameObject go = OrdiaT4StageBuilder.GroundPropVisual(key, pos, yaw, footprint);
+            if (go != null) go.transform.SetParent(stageRoot, true);
         }
 
         private void AddEnvProp(string key, Vector3 pos, float yaw, float height)
@@ -405,7 +421,7 @@ namespace Ordia.T4
             return agent;
         }
 
-        private IncidentSite AddRoot(string id, string title, string subtitle, Vector3 pos, string accentMat)
+        private IncidentSite AddRoot(string id, string title, string subtitle, Vector3 pos, string accentMat, string modelKey = "", float modelHeight = 1.2f, float modelYaw = 0f)
         {
             GameObject go = new GameObject("Root_" + id);
             go.transform.position = pos;
@@ -416,9 +432,28 @@ namespace Ordia.T4
             site.workNeeded = RootWork;
             site.zoneRadius = 0f;
 
-            GameObject pillar = OrdiaT4StageBuilder.Cylinder(go.transform, "Marker", new Vector3(0f, 0.6f, 0f), new Vector3(0.5f, 0.6f, 0.5f), accentMat);
-            pillar.transform.localRotation = Quaternion.identity;
-            OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, 1.7f, 0f), new Vector3(0.55f, 0.12f, 0.55f), Quaternion.Euler(0f, 45f, 0f), accentMat);
+            float beaconY = 1.7f;
+            GameObject model = null;
+            if (!string.IsNullOrEmpty(modelKey))
+            {
+                model = OrdiaT4StageBuilder.EnvVisual(modelKey, pos, modelYaw, modelHeight);
+                if (model != null && model.GetComponentInChildren<Renderer>() != null)
+                {
+                    model.transform.SetParent(stageRoot, true);
+                    beaconY = modelHeight + 0.35f;
+                }
+                else
+                {
+                    if (model != null) Object.Destroy(model);
+                    model = null;
+                }
+            }
+            if (model == null)
+            {
+                GameObject pillar = OrdiaT4StageBuilder.Cylinder(go.transform, "Marker", new Vector3(0f, 0.6f, 0f), new Vector3(0.5f, 0.6f, 0.5f), accentMat);
+                pillar.transform.localRotation = Quaternion.identity;
+            }
+            OrdiaT4StageBuilder.Cube(go.transform, "Beacon", new Vector3(0f, beaconY, 0f), new Vector3(0.55f, 0.12f, 0.55f), Quaternion.Euler(0f, 45f, 0f), accentMat);
 
             site.standPoint = ComputeStandPoint(pos);
             site.level = LevelOf(MarkerGroundY(pos));

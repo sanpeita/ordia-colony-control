@@ -22,3 +22,26 @@
 プレハブ: Assets/OrdiaT4/Resources/Tripo/<key>.prefab（各 3.6KB）
 テクスチャ: Assets/OrdiaT4/Resources/Tripo/Textures/<key>/<key>_basecolor.jpg（1024px）
 FBX原本: Assets/Resources/Generated/<key>.fbx
+
+
+## 追加バッチ 2027-01-01（夕方：起点中心モデル4点＋起点エリア演出4点）
+
+| key | 内容 | 生成task_id | model_id | export task_id | tri |
+|---|---|---|---|---|---|
+| incident_pump_a | 冷却材低下(A) ポンプ | 01a2d096-ba39-7c1b-b427-426190a0d951 | 01a2d097-f077-798a-9671-995de22200e0 | 01a2d098-7551-7484-ab02-dc24466008f0 | 4868 |
+| incident_panel_b | 電力負荷(B) 配電盤 | 01a2d096-bcc4-7a5f-a737-16d13ac6c5b0 | 01a2d097-d993-7800-8fec-89dbfb4ae9ee | 01a2d098-77ef-7bbb-a95e-7ec881c990c8 | 4632 |
+| incident_vent_c | 換気停止(C) 換気ユニット | 01a2d096-bf2f-7117-b05f-519e75433f33 | 01a2d098-493b-77c6-aaa4-62245179bcea | 01a2d09a-3582-7e2f-ab39-c47ca7b6bd41 | 4790 |
+| incident_console_d | 制御系停止(D) 制御端末 | 01a2d096-c185-7678-8ebf-e513670865f5 | 01a2d098-1925-7795-aaa2-c53df175de27 | 01a2d098-7a79-7a87-b712-ba8d0c1d87f0 | 4510 |
+| fx_coolant_spill_a | 冷却材こぼれ | 01a2d096-c6fc-73f8-900e-55bde1196bd5 | 01a2d097-e4c5-7446-87d8-292e321e78de | 01a2d098-7ce9-7a92-9e0f-d4425bff2232 | 4650 |
+| fx_scorch_b | 焦げ＋破損ケーブル | 01a2d096-c97e-73dd-b81e-cf660ac83e71 | 01a2d097-d86a-7097-8715-ce9e2c290741 | 01a2d098-7f5e-7421-b9a5-100ee8c697a7 | 4608 |
+| fx_broken_duct_c | 破損ダクト | 01a2d096-cc05-74c9-9282-240b6f746ec7 | 01a2d097-ec30-7798-bfe5-a8bd19cf2ce1 | 01a2d098-81da-76ab-93c1-65e1ad00ccc2 | 4466 |
+| fx_cable_bundle_d | ケーブル束 | 01a2d096-ceb5-7126-8a5d-f37df704a810 | 01a2d098-01c4-74a0-8a90-71157ad1734e | 01a2d098-8444-7e34-b2f3-0e8b519bc3a3 | 4946 |
+
+## スカイボックス
+
+- 生成: ローカル ComfyUI (SDXL / WAI-Nsfw-Illustrious-17.safetensors, 1344x672, 26 steps, cfg 6.5)
+  採用: `ordia_sky3_00001_.png`（プロンプト「looking up inside a colossal enclosed colony hull, gigantic curved steel ceiling with ribbed trusses and huge light panels overhead … no sky, no stars, no space」）
+- 後処理 (PIL/numpy): 色相を緑→シアン(128/255)へ0.75ブレンド、彩度×0.55、輝度×0.72、左右継ぎ目96pxクロスフェード、上下を霧色(0.05,0.07,0.10)へフェード、2048x1024 Lanczos
+- 配置: `Assets/Resources/Sky/colony_equirect.png` → `Ordia.T4.Editor.OrdiaT4SkyTools.BatchBuildSkybox` が `Assets/Resources/Sky/ColonySkybox.mat`（Skybox/Panoramic, Mapping=1 LatLong, ImageType=0 360, Clamp）を作成し Always Included Shaders に追加
+- `OrdiaT4App.BuildWorld()` で `RenderSettings.skybox = Resources.Load<Material>("Sky/ColonySkybox")`
+- 設計書: `docs/design-2027-01-01-kimi.md`（Kimi k3 が設計 → DeepSeek Flash が実装 → MiniMax が検証）

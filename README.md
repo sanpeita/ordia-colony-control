@@ -25,6 +25,12 @@ T1〜T3（Vault / `vtuber-ted-project-ordia-unity-*` worktree）とはコード�
   - **Tripo 新アセット12点**（`docs/tripo-evidence-2027-01-01.md` に task_id/model_id/export 記録）：アイテム6点 `item_extinguisher / item_coldsuit / item_oxygen / item_wrench / item_cardkey / item_energycan`、ステージ6点 `stage_pillar / stage_railing / stage_console / stage_pipes / stage_gantry / stage_crates`。`Assets/Resources/Generated/*.fbx` → `OrdiaT4TripoImport.BatchImport`（env `ORDIA_IMPORT_KEYS`）で `Resources/Tripo/<key>.prefab` 化。
   - アイテムパッドは Tripo prefab を 0.6m 高で表示し 45°/s で回転、名前タグ付き。ステージは支柱8本・手すり12本・コンソール・配管4本・ガントリー・クレート3組を追加（**コライダーなしの装飾**なのでゲーム進行には影響しない）。
   - ワールドタグは右上HUD領域と重ならないよう `tagBlock` で除外。
+- **2027-01-01 夜改訂（設計: Kimi / 実装: DeepSeek Flash / 検証: MiniMax）**：設計書は `docs/design-2027-01-01-kimi.md`。
+  - **PlatformL1 を 2.2→2.8m 上面**（下面 2.4m、身長1.8＋余裕 0.6）に上げて下を通れるように。RampL1 は center(6,1.27,5.5) size(4,0.3,6.0)（勾配 28.8°維持）。L1 のマーカー C/C1 は y=2.85、L1 上/下の装飾物も +0.6（支柱 2.45、手すり 2.8、L1Box 3.4、ガントリー 5.5）。
+  - **起点中心の Tripo モデル4点**：`incident_pump_a`(A,1.4m) / `incident_panel_b`(B,1.8m, yaw180) / `incident_vent_c`(C,1.0m) / `incident_console_d`(D,1.3m, yaw90)。マーカーの円柱は Tripo モデルに置換、ビーコンは頭上（H+0.35）に残す。
+  - **起点エリア演出4点**：`fx_coolant_spill_a` / `fx_scorch_b` / `fx_broken_duct_c` / `fx_cable_bundle_d` を StandPoint と逆側（外側 1.3〜1.6m）に、フットプリント基準で拡縮（`GroundPropVisual`、底面を床に合わせる）。コライダー無し。
+  - **スカイボックス**：`Assets/Resources/Sky/colony_equirect.png`（2048x1024, ComfyUI SDXL 生成＋PIL で色相/彩度/継ぎ目/上下フェード処理）→ `Sky/ColonySkybox.mat`（Skybox/Panoramic, LatLong 360, Clamp, Always Included Shaders 追加）→ `RenderSettings.skybox`。巨大閉域（メガストラクチャー）の内部・円天井リングの遠景。
+  - デバッグログ：`ORDIA_LAYOUT: PlatformL1 top=2.80 bottom=2.40 …` と `ORDIA_AGENT_ARRIVED: <name> pos=… remaining=… target=…`。
 - **未着手**：新規レベル「First Shift」（コード・docs に文字列が出てこない＝骨格はこれから）。
 - **git**：このフォルダは public リポジトリ（上記）。大きな変更前は `git status` で戻り先を確認できる。
 

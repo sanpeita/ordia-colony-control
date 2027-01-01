@@ -161,6 +161,8 @@ namespace Ordia.T4
                         hasArrived = true;
                         phase = AgentPhase.Working;
                         hasGoal = false;
+                        Debug.Log("ORDIA_AGENT_ARRIVED: " + agentName + " pos=" + transform.position.ToString("F1")
+                            + " remaining=" + nav.remainingDistance.ToString("F2") + " target=" + (target != null ? target.id : "-"));
                     }
                 }
 
