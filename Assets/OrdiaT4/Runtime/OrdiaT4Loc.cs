@@ -32,8 +32,8 @@ namespace Ordia.T4
                 "ROOT INCIDENTS (A-D): AGENTS + YOUR [E] SUPPORT\nDISPATCH COSTS COMPUTE (CP) - IT REGENERATES OVER TIME\nWAVE LINES: GREEN / YELLOW / RED = TIME UNTIL CASCADE\nCASCADES: USE [F] WITH THE RIGHT ITEM, OR LET AN AGENT CLEAR IT\nWASD MOVE  MOUSE LOOK  SPACE JUMP  SHIFT SPRINT  R RESTART",
                 "起点インシデント (A-D): エージェントと [E] 支援で解決\n出動は演算余力 (CP) を消費 — 時間で回復\n波及ライン: 緑 / 黄 / 赤 = 波及発症までの残り時間\n波及アクシデント: 対応アイテムを [F] で使うか、エージェントに任せる\nWASD 移動  マウス 視点   SPACE ジャンプ   SHIFT ダッシュ   R リトライ");
             Add("title_hint",
-                "ENTER / CLICK TO START    TAB SETTINGS / INVENTORY    L LANGUAGE",
-                "ENTER / クリックで開始    TAB 設定・インベントリ    L 言語切替");
+                "ENTER / CLICK TO START    TAB SETTINGS / INVENTORY    L LANGUAGE    D DEBUG WALK",
+                "ENTER / クリックで開始    TAB 設定・インベントリ    L 言語切替    D デバッグ歩行");
 
             // ---- HUD ----
             Add("sector", "ORDIA T4 // SECTOR 04", "ORDIA T4 // セクター 04");
@@ -109,6 +109,19 @@ namespace Ordia.T4
             Add("lv_1", "L1", "L1");
             Add("lv_2", "L2", "L2");
 
+            // ---- agent robot panel ----
+            Add("agents_title", "AGENT ROBOTS", "エージェントロボ");
+            Add("ag_no_target", "NO ASSIGNMENT", "担当なし");
+            Add("ag_standby", "STANDBY", "待機");
+            Add("ag_enroute", "MOVING TO THE SITE", "現場へ移動中");
+            Add("ag_working", "WORKING {0}%", "作業中 {0}%");
+            Add("ag_done", "RETURNING TO DOCK", "帰投中");
+            Add("ag_stopped", "STOPPED - NEEDS ENERGY CAN", "停止 — 要エナジー缶");
+
+            // ---- debug mode ----
+            Add("debug_banner", "DEBUG MODE // FREE WALK   (R: TITLE)", "デバッグモード // 自由歩行   (R: タイトル)");
+            Add("debug_hud", "DEBUG FREE WALK   [R] TITLE", "デバッグ自由歩行   [R] タイトル");
+
             // ---- end ----
             Add("e_cleared", "SECTOR CLEAR", "セクタークリア");
             Add("e_cleared_sum", "TIME {0}s   ROOTS {1}   PREVENTED {2}   CASCADES {3}", "時間 {0}秒   起点 {1}   未然防止 {2}   解決 {3}");
@@ -133,6 +146,8 @@ namespace Ordia.T4
             Add("set_lang_ja", "日本語", "日本語");
             Add("set_lang_hint", "[L] SWITCH LANGUAGE", "[L] 言語を切り替え");
             Add("set_close", "[TAB] CLOSE SETTINGS", "[TAB] 設定を閉じる");
+            Add("set_to_title", "RETURN TO TITLE", "タイトルへ戻る");
+            Add("set_to_title_hint", "or press [T]", "または [T] キー");
             Add("set_controls",
                 "WASD MOVE   MOUSE LOOK   SPACE JUMP   SHIFT SPRINT\n[E] SUPPORT ROOT   [F] USE ITEM   [R] RESTART   ESC CURSOR",
                 "WASD 移動   マウス 視点   SPACE ジャンプ   SHIFT ダッシュ\n[E] 起点を支援   [F] アイテム使用   [R] リトライ   ESC カーソル");

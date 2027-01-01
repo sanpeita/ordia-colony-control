@@ -73,6 +73,15 @@ namespace Ordia.T4
         private int nearPickupIndex = -1;
         private float playerLogTimer;
         private Rect tagBlock;
+        private Rect tagBlockLeft;
+        private bool debugMode;
+        private readonly List<IncidentFx> cascadeFx = new List<IncidentFx>();
+        private readonly List<bool> humanHelped = new List<bool>();
+        private AgentMachine thanksAgent;
+        private string thanksText = "";
+        private float thanksUntil;
+        private int thanksCounter;
+        private GUIStyle _button;
 
         private IncidentSite focusRoot;
         private IncidentSite focusCascade;
@@ -217,6 +226,27 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL2", new Vector3(-13f, 4.2f, -5f), new Vector3(10f, 0.4f, 12f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "RampL2", new Vector3(-13f, 2.12f, 5f), new Vector3(4f, 0.3f, 9.6f), Quaternion.Euler(28.8f, 0f, 0f), "Ramp");
             OrdiaT4StageBuilder.Cube(stageRoot, "PillarL2", new Vector3(-13f, 2.1f, -6f), new Vector3(1.2f, 4.2f, 1.2f), Quaternion.identity, "Cover");
+
+            // ---- parapets: make L1 / L2 read as raised floors when seen from the ground ----
+            // PlatformL1 (top y=2.8, x -1..13, z 8..18), gap at the ramp mouth x 3.4..8.6
+            AddParapet("ParapetL1_N", new Vector3(6f, 3.33f, 17.86f), new Vector3(14f, 1.05f, 0.28f), Quaternion.identity);
+            AddParapet("ParapetL1_E", new Vector3(12.86f, 3.33f, 13f), new Vector3(0.28f, 1.05f, 10f), Quaternion.identity);
+            AddParapet("ParapetL1_W", new Vector3(-0.86f, 3.33f, 13f), new Vector3(0.28f, 1.05f, 10f), Quaternion.identity);
+            AddParapet("ParapetL1_SW", new Vector3(1.2f, 3.33f, 8.14f), new Vector3(4.4f, 1.05f, 0.28f), Quaternion.identity);
+            AddParapet("ParapetL1_SE", new Vector3(10.8f, 3.33f, 8.14f), new Vector3(4.4f, 1.05f, 0.28f), Quaternion.identity);
+            // PlatformL2 (top y=4.4, x -18..-8, z -11..1), gap at the ramp mouth x -15.4..-10.6
+            AddParapet("ParapetL2_N", new Vector3(-13f, 4.93f, -10.86f), new Vector3(10f, 1.05f, 0.28f), Quaternion.identity);
+            AddParapet("ParapetL2_E", new Vector3(-8.14f, 4.93f, -5f), new Vector3(0.28f, 1.05f, 12f), Quaternion.identity);
+            AddParapet("ParapetL2_W", new Vector3(-17.86f, 4.93f, -5f), new Vector3(0.28f, 1.05f, 12f), Quaternion.identity);
+            AddParapet("ParapetL2_SW", new Vector3(-16.7f, 4.93f, 1.14f), new Vector3(2.6f, 1.05f, 0.28f), Quaternion.identity);
+            AddParapet("ParapetL2_SE", new Vector3(-9.3f, 4.93f, 1.14f), new Vector3(2.6f, 1.05f, 0.28f), Quaternion.identity);
+            // ramp side walls (same pitch as the ramp, 0.9 m high)
+            Quaternion rampRot1 = Quaternion.Euler(-28.8f, 0f, 0f);
+            AddParapet("RampWallL1_W", new Vector3(4.1f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1);
+            AddParapet("RampWallL1_E", new Vector3(7.9f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1);
+            Quaternion rampRot2 = Quaternion.Euler(28.8f, 0f, 0f);
+            AddParapet("RampWallL2_W", new Vector3(-14.9f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2);
+            AddParapet("RampWallL2_E", new Vector3(-11.1f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2);
 
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover1", new Vector3(-4f, 0.75f, -4f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover2", new Vector3(13.5f, 0.75f, 4f), new Vector3(2.4f, 1.5f, 2.4f), Quaternion.identity, "Cover");
@@ -400,6 +430,11 @@ namespace Ordia.T4
             AddEnvProp("stage_crates", new Vector3(11.2f, 2.8f, 16.6f), 40f, 1.35f);
         }
 
+        private void AddParapet(string name, Vector3 pos, Vector3 size, Quaternion rot)
+        {
+            OrdiaT4StageBuilder.Cube(stageRoot, name, pos, size, rot, "Cover");
+        }
+
         private void AddGroundProp(string key, Vector3 pos, float yaw, float footprint)
         {
             GameObject go = OrdiaT4StageBuilder.GroundPropVisual(key, pos, yaw, footprint);
@@ -459,7 +494,15 @@ namespace Ordia.T4
             site.standPoint = ComputeStandPoint(pos);
             site.level = LevelOf(MarkerGroundY(pos));
             AddLevelShaft(site, pos, accentMat);
+
+            // accident effect at the root site (always on while the incident is open)
+            AccidentKind fxKind = id == "A" ? AccidentKind.Cold
+                : (id == "B" ? AccidentKind.Fire
+                : (id == "C" ? AccidentKind.NoOxygen : AccidentKind.SystemLock));
+            IncidentFx.Create(go.transform, fxKind, 1.35f, beaconY + 0.2f, OrdiaT4StageBuilder.Mat(accentMat));
+
             roots.Add(site);
+            humanHelped.Add(false);
             return site;
         }
 
@@ -485,6 +528,12 @@ namespace Ordia.T4
             site.standPoint = ComputeStandPoint(pos);
             site.level = LevelOf(MarkerGroundY(pos));
             AddLevelShaft(site, pos, accentMat);
+
+            // accident effect: hidden until this cascade activates
+            IncidentFx cfx = IncidentFx.Create(go.transform, kind, 2.4f, 2.0f, OrdiaT4StageBuilder.Mat(accentMat));
+            cfx.gameObject.SetActive(false);
+            cascadeFx.Add(cfx);
+
             cascades.Add(site);
             return site;
         }
@@ -620,6 +669,40 @@ namespace Ordia.T4
             ShowBanner(OrdiaT4Loc.T("b_start"));
         }
 
+        private void StartDebugMode()
+        {
+            debugMode = true;
+            phase = Phase.Playing;
+            elapsed = 0f;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            AgentMachine.SimulationRunning = false;
+            if (player != null) player.InputEnabled = true;
+            ShowBanner(OrdiaT4Loc.T("debug_banner"));
+            Debug.Log("ORDIA_DEBUG: free walk mode entered");
+        }
+
+        private static readonly string[] ThanksLines =
+        {
+            "Thanks, Admin. I couldn't have cleared this one alone.",
+            "Appreciate the backup. Systems are nominal again.",
+            "Clean save, Admin. Logging it as a joint fix.",
+            "Thanks for watching my back. Resuming patrol.",
+            "Good call, Admin. That saved the sector."
+        };
+
+        /// <summary>プレイヤーが支援・救助してインシデントが解決したとき、エージェントロボから EN で感謝のひとこと。</summary>
+        private void SayThanks(AgentMachine agent)
+        {
+            if (agent == null) return;
+            string line = ThanksLines[thanksCounter % ThanksLines.Length];
+            thanksCounter++;
+            thanksAgent = agent;
+            thanksText = agent.agentName + ": \"" + line + "\"";
+            thanksUntil = Time.time + 4.5f;
+            Debug.Log("ORDIA_THANKS: " + thanksText);
+        }
+
         private void Restart()
         {
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -657,6 +740,7 @@ namespace Ordia.T4
                 {
                     if (kb.digit1Key.wasPressedThisFrame) { menuPage = 1; ApplyMenuState(); }
                     else if (kb.digit2Key.wasPressedThisFrame) { menuPage = 2; ApplyMenuState(); }
+                    else if (kb.tKey.wasPressedThisFrame) { Restart(); return; }
                     else if (kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame
                              || kb.qKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)
                     {
@@ -670,6 +754,11 @@ namespace Ordia.T4
 
             if (phase == Phase.Title)
             {
+                if (kb != null && kb.dKey.wasPressedThisFrame)
+                {
+                    StartDebugMode();
+                    return;
+                }
                 if ((kb != null && kb.enterKey.wasPressedThisFrame)
                     || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame))
                 {
@@ -704,6 +793,12 @@ namespace Ordia.T4
             }
 
             if (player != null) player.InputEnabled = true;
+
+            if (debugMode)
+            {
+                if (kb != null && kb.rKey.wasPressedThisFrame) Restart();
+                return;
+            }
             elapsed += dt;
 
             // ---- verification log: player position / A-L0 and C4-L0 proximity ----
@@ -813,6 +908,7 @@ namespace Ordia.T4
                 {
                     rate += HumanWorkRate;
                     if (!eHeldFirst[i]) { eHeldFirst[i] = true; supportOps++; }
+                    if (i < humanHelped.Count) humanHelped[i] = true;
                 }
                 if (systemLockActive) rate *= 0.5f;
                 r.progress += rate * dt;
@@ -821,7 +917,9 @@ namespace Ordia.T4
                     r.progress = r.workNeeded;
                     r.resolved = true;
                     clearedRoots++;
+                    bool helped = i < humanHelped.Count && humanHelped[i];
                     if (ag != null && ag.phase != AgentPhase.Stopped) ag.SendHome();
+                    if (helped) SayThanks(ag);
                     // prevent pending cascades
                     for (int k = 0; k < cascades.Count; k++)
                     {
@@ -1079,6 +1177,8 @@ namespace Ordia.T4
         private void ActivateCascade(IncidentSite c)
         {
             c.cascadeActive = true;
+            int fxIndex = cascades.IndexOf(c);
+            if (fxIndex >= 0 && fxIndex < cascadeFx.Count && cascadeFx[fxIndex] != null) cascadeFx[fxIndex].gameObject.SetActive(true);
             ShowBanner(OrdiaT4Loc.F("b_cascade", c.id, OrdiaT4Loc.Incident(c.id, c.title)));
 
             switch (c.kind)
@@ -1122,12 +1222,17 @@ namespace Ordia.T4
         {
             c.resolved = true;
             clearedCascades++;
+            int fxIndex = cascades.IndexOf(c);
+            if (fxIndex >= 0 && fxIndex < cascadeFx.Count && cascadeFx[fxIndex] != null) cascadeFx[fxIndex].gameObject.SetActive(false);
             if (c.kind == AccidentKind.Shutter && shutterBarrier != null) shutterBarrier.SetActive(false);
             if (c.kind == AccidentKind.AgentDown && agentDownVictim != null)
             {
-                agentDownVictim.Revive();
+                AgentMachine revived = agentDownVictim;
+                revived.Revive();
                 agentDownVictim = null;
+                if (byHumanItem) SayThanks(revived);
             }
+            if (byHumanItem && c.assignedAgent != null) SayThanks(c.assignedAgent);
             if (c.assignedAgent != null && c.assignedAgent.phase != AgentPhase.Stopped) c.assignedAgent.SendHome();
             c.assignedAgent = null;
             ShowBanner(byHumanItem
@@ -1176,6 +1281,16 @@ namespace Ordia.T4
             if (_fontBold != null) { _nameTag.font = _fontBold; _nameTag.fontStyle = FontStyle.Normal; }
             _tab = new GUIStyle(_nameTag);
             _tab.fontSize = Mathf.Max(15, h - 1);
+            _button = new GUIStyle(GUI.skin.button);
+            _button.fontSize = h;
+            _button.alignment = TextAnchor.MiddleCenter;
+            _button.normal.textColor = Color.white;
+            _button.hover.textColor = Color.white;
+            _button.active.textColor = Color.white;
+            _button.normal.background = Texture2D.whiteTexture;
+            _button.hover.background = Texture2D.whiteTexture;
+            _button.active.background = Texture2D.whiteTexture;
+            if (_fontBold != null) _button.font = _fontBold;
         }
 
         private static void Bar(Rect r, float fill, Color color)
@@ -1200,7 +1315,8 @@ namespace Ordia.T4
             float left = sp.x - cw * 0.5f;
             float top = h - sp.y - ch;
             if (top < -ch || top > h || left > Screen.width || left + cw < 0f) return;
-            if (new Rect(left, top, cw, ch).Overlaps(tagBlock)) return;
+            Rect tagRect = new Rect(left, top, cw, ch);
+            if (tagRect.Overlaps(tagBlock) || tagRect.Overlaps(tagBlockLeft)) return;
             GUI.color = new Color(0f, 0f, 0f, 0.62f);
             GUI.DrawTexture(new Rect(left + cw * 0.08f, top, cw * 0.84f, ch), Texture2D.whiteTexture);
             GUI.color = color;
@@ -1220,6 +1336,60 @@ namespace Ordia.T4
             Color prev = GUI.color;
             GUI.color = c;
             GUI.Label(new Rect(x, y, fs * 3.6f, fs * 1.6f), "[L" + level + "]", _small);
+            GUI.color = prev;
+        }
+
+        /// <summary>左上パネルの1行：エージェントロボ名・担当・ステータス。</summary>
+        private void DrawAgentRow(AgentMachine a, float x, float y, float wdt, int fs)
+        {
+            if (a == null) return;
+            Color prev = GUI.color;
+
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, y, wdt * 0.32f, fs * 1.7f), a.agentName, _label);
+
+            string assign;
+            if (a.target != null)
+            {
+                assign = a.target.id + " " + OrdiaT4Loc.Incident(a.target.id, a.target.title)
+                         + "  [" + OrdiaT4Loc.T("lv_" + a.target.level) + "]";
+            }
+            else
+            {
+                assign = OrdiaT4Loc.T("ag_no_target");
+            }
+            GUI.color = a.target != null ? new Color(0.70f, 0.95f, 1f) : new Color(0.55f, 0.60f, 0.68f);
+            GUI.Label(new Rect(x + wdt * 0.32f, y + fs * 0.12f, wdt * 0.68f, fs * 1.6f), assign, _small);
+
+            string status;
+            Color sc;
+            switch (a.phase)
+            {
+                case AgentPhase.EnRoute:
+                    status = OrdiaT4Loc.T("ag_enroute");
+                    sc = new Color(1f, 0.88f, 0.45f);
+                    break;
+                case AgentPhase.Working:
+                case AgentPhase.Waiting:
+                    int pct = a.target != null ? Mathf.RoundToInt(a.target.Progress01 * 100f) : 0;
+                    status = OrdiaT4Loc.F("ag_working", pct);
+                    sc = new Color(0.45f, 0.95f, 0.55f);
+                    break;
+                case AgentPhase.Stopped:
+                    status = OrdiaT4Loc.T("ag_stopped");
+                    sc = new Color(1f, 0.42f, 0.32f);
+                    break;
+                case AgentPhase.Done:
+                    status = OrdiaT4Loc.T("ag_done");
+                    sc = new Color(0.70f, 0.85f, 1f);
+                    break;
+                default:
+                    status = OrdiaT4Loc.T("ag_standby");
+                    sc = new Color(0.62f, 0.68f, 0.76f);
+                    break;
+            }
+            GUI.color = sc;
+            GUI.Label(new Rect(x + fs * 0.2f, y + fs * 1.02f, wdt, fs * 1.4f), "- " + status, _small);
             GUI.color = prev;
         }
 
@@ -1280,6 +1450,22 @@ namespace Ordia.T4
             y += fs * 5.0f;
             GUI.color = Color.white;
             GUI.Label(new Rect(x, y, cw, fs * 1.6f), OrdiaT4Loc.T("set_close"), _small);
+            y += fs * 2.4f;
+
+            Rect btn = new Rect(x, y, Mathf.Min(cw * 0.5f, fs * 22f), fs * 2.8f);
+            Color prevBg = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(0.16f, 0.42f, 0.55f, 1f);
+            GUI.color = Color.white;
+            if (GUI.Button(btn, OrdiaT4Loc.T("set_to_title"), _button))
+            {
+                GUI.backgroundColor = prevBg;
+                Restart();
+                return;
+            }
+            GUI.backgroundColor = prevBg;
+            GUI.color = new Color(0.78f, 0.88f, 0.95f);
+            GUI.Label(new Rect(btn.x + btn.width + fs * 0.5f, y + fs * 0.55f, cw, fs * 1.6f), OrdiaT4Loc.T("set_to_title_hint"), _small);
+            GUI.color = Color.white;
         }
 
         private void DrawInventoryBody(float x, float y, float cw, int fs)
@@ -1360,6 +1546,30 @@ namespace Ordia.T4
             // root list (right top) — bigger text
             float panelW = Mathf.Max(400f, w * 0.36f);
             float listX = w - panelW;
+
+            // ---- agent robot panel (top-left): name / assignment / status ----
+            float apW = Mathf.Min(Mathf.Max(360f, w * 0.31f), listX - fs * 2f);
+            float apX = 8f;
+            float apY = fs * 2.9f;
+            int apRows = agents.Count + ((tempAgent != null && tempAgent.gameObject.activeInHierarchy) ? 1 : 0);
+            float apH = fs * (2.0f + apRows * 2.15f + 0.35f);
+            GUI.color = new Color(0f, 0f, 0f, 0.52f);
+            GUI.DrawTexture(new Rect(apX, apY, apW, apH), Texture2D.whiteTexture);
+            GUI.color = new Color(0.55f, 0.92f, 1f);
+            GUI.Label(new Rect(apX + fs * 0.5f, apY + fs * 0.15f, apW, fs * 1.7f), OrdiaT4Loc.T("agents_title"), _label);
+            GUI.color = Color.white;
+            float apRowY = apY + fs * 2.0f;
+            for (int i = 0; i < agents.Count; i++)
+            {
+                DrawAgentRow(agents[i], apX + fs * 0.5f, apRowY, apW - fs, fs);
+                apRowY += fs * 2.15f;
+            }
+            if (tempAgent != null && tempAgent.gameObject.activeInHierarchy)
+            {
+                DrawAgentRow(tempAgent, apX + fs * 0.5f, apRowY, apW - fs, fs);
+            }
+            tagBlockLeft = new Rect(0f, apY - 4f, apW + 16f, apH + 8f);
+
             float y = fs * 2.9f;
             float rowH = fs * 4.0f;
             for (int i = 0; i < roots.Count; i++)
@@ -1465,6 +1675,49 @@ namespace Ordia.T4
             if (!string.IsNullOrEmpty(banner) && Time.unscaledTime < bannerUntil)
             {
                 GUI.Label(new Rect(0f, h * 0.12f, w, fs * 3.2f), banner, _big);
+            }
+
+            // debug mode badge
+            if (debugMode)
+            {
+                float dbW = fs * 23f;
+                GUI.color = new Color(0f, 0f, 0f, 0.55f);
+                GUI.DrawTexture(new Rect(w - dbW - fs * 1.2f, h - fs * 4.4f, dbW + fs * 1.2f, fs * 2.1f), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.88f, 0.35f);
+                GUI.Label(new Rect(w - dbW - fs * 0.6f, h - fs * 4.15f, dbW, fs * 1.7f), OrdiaT4Loc.T("debug_hud"), _label);
+                GUI.color = Color.white;
+            }
+
+            // agent robot thank-you (always English)
+            if (thanksAgent != null && Time.time < thanksUntil && !string.IsNullOrEmpty(thanksText))
+            {
+                bool bubbleDrawn = false;
+                if (playerCamera != null)
+                {
+                    Vector3 wp = thanksAgent.transform.position + Vector3.up * 2.55f;
+                    Vector3 sp = playerCamera.WorldToScreenPoint(wp);
+                    if (sp.z > 0.2f)
+                    {
+                        float bw = Mathf.Min(w * 0.6f, fs * (thanksText.Length * 0.60f + 3f));
+                        float bh = fs * 2.2f;
+                        float bx = Mathf.Clamp(sp.x - bw * 0.5f, fs, w - bw - fs);
+                        float by = Mathf.Clamp(h - sp.y - bh, fs * 3f, h * 0.62f);
+                        GUI.color = new Color(0.05f, 0.20f, 0.28f, 0.94f);
+                        GUI.DrawTexture(new Rect(bx, by, bw, bh), Texture2D.whiteTexture);
+                        GUI.color = new Color(0.86f, 1f, 0.90f);
+                        GUI.Label(new Rect(bx + fs * 0.45f, by + fs * 0.18f, bw - fs * 0.9f, bh), thanksText, _small);
+                        GUI.color = Color.white;
+                        bubbleDrawn = true;
+                    }
+                }
+                if (!bubbleDrawn)
+                {
+                    GUI.color = new Color(0f, 0f, 0f, 0.55f);
+                    GUI.DrawTexture(new Rect(0f, h * 0.22f, w, fs * 2.4f), Texture2D.whiteTexture);
+                    GUI.color = new Color(0.86f, 1f, 0.90f);
+                    GUI.Label(new Rect(0f, h * 0.22f + fs * 0.3f, w, fs * 1.9f), thanksText, _label);
+                    GUI.color = Color.white;
+                }
             }
 
             // end overlays
