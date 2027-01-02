@@ -226,6 +226,12 @@ namespace Ordia.T4.Editor
                 "Assets/OrdiaT4/Runtime/AgentMachine.cs",
                 "Assets/OrdiaT4/Runtime/IncidentSite.cs",
                 "Assets/OrdiaT4/Runtime/OrdiaT4Types.cs",
+                "Assets/OrdiaT4/Runtime/OrdiaT4Loc.cs",
+                "Assets/OrdiaT4/Runtime/IncidentFx.cs",
+                "Assets/OrdiaT4/Runtime/OrdiaT4Fx.cs",
+                "Assets/OrdiaT4/Runtime/HazardZoneFx.cs",
+                "Assets/OrdiaT4/Runtime/ShutterDoor.cs",
+                "Assets/OrdiaT4/Runtime/AgentWireGhost.cs",
             };
             foreach (string p in runtime) Assert(File.Exists(p), "Runtime script missing: " + p);
 

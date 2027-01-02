@@ -113,6 +113,28 @@ v0.2 で「仮想マルチプレイ体験」仕様を反映：
 
 追加ログ: `ORDIA_THANKS: <NAME>: "<line>"` / `ORDIA_DEBUG: free walk mode entered`
 
+## 2027-01-02 改修（8点：区画・壁・ワイヤーフレーム・無酸素域・派手化・物理シャッター・SOL・Tripo）
+
+| # | 依頼 | 実装（実測値） |
+|---|---|---|
+| 1 | 2F/3Fが地上から見えないよう壁を高く | 外周壁 **6m → 10.5m**（旧6m線にギャラリートリム）。加えて **L1/L2 を部屋として完全に囲い込み**：L1はデッキ上の壁 2.8→5.4m＋スラブ下スカート 0→2.4m（西面だけ地上トンネル開口）、L2は 4.4→7.2m＋スカート 0→4.0m（南のランプ下だけ開口）。古いパラペット（1.05m）と欄干12本は撤去 |
+| 2 | 各エリアを区画に区切る | 5.5m の仕切り壁＋2.8m ゲート（まぐさ付き）で **4区画**：INGRESS（南）/ CENTRAL（中央=L1・A/C・C1/C4）/ CONTROL（西=L2・D/C5/C6・ランプ）/ POWER（東=B・C2）。ゲートは H1 の3つ（西 x -21.5..-18.4 / 中央 x -4..4 / 東 x 15..19.5）、V_W（x=-7.5, z 13..16.5）、V_E（x=13.25, z -8..-4.5 と z 18.6..22）。側扉4か所に Tripo `sector_gate` アーチ。**区画壁はゾーン効果を遮蔽**（火災・冷凍・無酸素の判定に Linecast のLOSを追加） |
+| 3 | 壁の向こうのエージェントロボをワイヤーフレーム表示 | `AgentWireGhost.cs`。Tripo メッシュの三角形から重複辺を除き LINE トポロジのワイヤーメッシュを生成、カメラ→ロボの Linecast が遮蔽された時だけ `Ordia/Fx`（ZTest Always・加算）で重ね描き。ロボのアクセント色（FILLA青/TERRA橙/LUNA紫/SOL琥珀）。ネームタグは従来通り |
+| 4 | 無酸素空間がわかりづらい | `HazardZoneFx.cs` を C4 に追加（zoneRadius+0.25、高さ2.3）：半透明紫の円筒ハス＋床の靄＋脈動する境界リング＋拡散パルスリング＋浮遊片18＋紫ライト。HUDに点滅タグ `NO OXYGEN ZONE - KEEP OUT`、C4入口に Tripo `hazard_o2_sign` |
+| 5 | 波及を全体的にわかりやすく派手に | `IncidentFx` に big モード：粒 14→26、サイズ増、**加算発光マテリアル**、**光柱（高さ9.5m）**、拡散リング2枚＋境界リング、光源 1.9倍。HUD：発症時に赤枠フラッシュ＋`CASCADE ALERT // C2 FIRE` を3.4秒、画面外の波及へ赤バッジ＋距離表示。波及ラインは太さ 0.14→据置のまま矢印と色は従来 |
+| 6 | シャッターは通路内に物理的に降ろす | `ShutterDoor.cs`：L2ランプ入口 (x -13, z 9.2) にガイドレール付きの8枚スラット・シャッター（幅3.9m×高さ3.0m、格納時は上部へ2.95m後退）。C3発症で **0.9秒かけて降下**（着地バウンス）、`BoxCollider`＋`NavMeshObstacle(carve)` でプレイヤーとエージェント双方を実遮蔽、解決で上昇。C3マーカーは入口前 (-13, 0.05, 11.2) へ移動。上部に Tripo `shutter_housing` |
+| 7 | SOLの居場所がわからない／待機場所 | 入口ホール東 (8.5, 0, -18.2) に **SOL 待機ベイ**（パッド・背面パネル・支柱・アンバー灯・点光源・HUDタグ `SOL STANDBY BAY`）。SOL は隠さず常にベイに立ち、HUD左のAGENT ROBOTS欄にも常時表示。45秒で出動（CP40）、60秒稼働後にベイへ帰投。見た目は Tripo `agent_sol`（旧 `agent_temp` は存在せずグレーボックスのままだった） |
+| 8 | モデリングは Tripo MCP（H3.5→リトポ） | `agent_sol` / `shutter_housing` / `hazard_o2_sign` / `sector_gate` の4点を **H3.5（v3.5-20261108）→ smart low-poly（do_bake）→ FBX embedded export** で生成。IDとtri数は `docs/tripo-evidence-2027-01-02.md` |
+
+追加ログ: `ORDIA_SHUTTER: lowering at …` / `ORDIA_SHUTTER: raising` / `ORDIA_SOL: deployed from standby bay to …` / `ORDIA_SOL: shift over, returning to standby bay` / `ORDIA_WIRE: ghost built for <name> meshes=N` / `ORDIA_LAYOUT: outerWallH=10.5 partitionH=5.5 gateH=2.8; L1roomTop=5.40 L2roomTop=7.20; shutter=(-13,0,9.2); solBay=(8.5, 0.0, -18.2)`
+
+検証（実測）:
+- `BatchValidateAll` → `ORDIA_T4_VALIDATION: PASS / VALIDATE_ONLY`（`Logs/validate-2027-01-02c.log`）
+- レイアウト静止画10枚（`OrdiaT4ScenePreview.BatchCaptureLayout`、`Logs/preview-layout-2.log` / `D:/ToolProjects/tmp/t4-layout-preview/`）。地上から2F/3Fデッキが見えない、4区画＋ゲート、壁越しワイヤーフレーム、シャッター閉、無酸素域の円筒ハズ、SOLベイを目視確認
+- プレイモード自動検証（`OrdiaT4PlayTest`、`ORDIA_PLAYTEST=1`、`Logs/playtest-2027-01-02c.log`）: 全10サイトの NavMesh 経路が **PathComplete**（D/C5/C6 の L2 も含む）、C3強制発症→ `SHUTTER closed=True panelY=0.00 blocker=True`、FILLA/TERRA/LUNA が区画ゲート経由で A/B/C に到着（t37 で FILLA A Walking/86%, LUNA C 63%）、45秒で SOL がベイから出動（t48 SOL EnRoute (-3.1,0.1,-14.5) target=D）
+- WebGL ビルド再生成 PASS（`Logs/build-webgl-2027-01-02b.log`）：`ORDIA_T4_BUILD_WEBGL: PASS / sizeMB=59.6`（data 54.6MB / wasm 7.7MB / loader 119KB）。ブラウザ実機（`http.server 8143` + CDP、1280x800）：タイトル→Enter→SPAWN→W歩行でゲート通過、HUD の `エージェントロボ` に **SOL が常時表示（待機/担当なし）**、C3発症時に赤枠フラッシュ＋`波及警報 // C3 非常シャッター`、画面外波及の赤バッジ（`C3 非常シャッター 18m` 等）、無酸素域の紫ハスが局所表示されることを実機スクショで確認（`D:/ToolProjects/tmp/t4-webgl-2027-01-02/`）。旧ビルドは `Builds/WebGL_20270101_backup` に退避
+- 実機で見つけて直した点: 無酸素域の見た目シェルが押し戻し境界より外側（+0.25m）にあり、境界に立つと紫の膜が画面全体を覆った → シェル半径を `zoneRadius - 0.25`、アルファ 0.20→0.15 に下げて再ビルドで解消
+- 既知の挙動: シャッターが閉まっている間、SOL は D へ行けず EnRoute のままデッキ下付近で待機（`AgentMachine` の到着判定に高さ差 <1.5m を要求して「デッキ下で到着扱い」を防止）。プレイヤーが C3 をレンチで解決すれば通れる
 ## 検証コマンド（PowerShell）
 
 ```powershell

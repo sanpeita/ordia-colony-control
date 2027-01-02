@@ -47,6 +47,20 @@ namespace Ordia.T4
             return m;
         }
 
+        /// <summary>アクセント用マテリアル名からワールド表示（ワイヤーフレーム等）の色を得る。</summary>
+        public static Color AccentColor(string matName)
+        {
+            switch (matName)
+            {
+                case "AccentCyan": return new Color(0.20f, 0.90f, 1.00f);
+                case "AccentOrange": return new Color(1.00f, 0.58f, 0.20f);
+                case "AccentViolet": return new Color(0.72f, 0.50f, 1.00f);
+                case "AccentAmber": return new Color(1.00f, 0.82f, 0.32f);
+                case "AccentGreen": return new Color(0.40f, 0.95f, 0.50f);
+                default: return Color.white;
+            }
+        }
+
         public static GameObject Cube(Transform parent, string name, Vector3 pos, Vector3 scale, Quaternion rot, string matName)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);

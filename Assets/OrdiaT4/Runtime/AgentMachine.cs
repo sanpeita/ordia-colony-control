@@ -27,6 +27,11 @@ namespace Ordia.T4
 
         public void Init(string displayName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, GameObject visual)
         {
+            Init(displayName, cap, moveSpeed, rate, temporary, dock, visual, Color.white, 0f);
+        }
+
+        public void Init(string displayName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, GameObject visual, Color accentColor, float visualYaw = 0f)
+        {
             agentName = displayName;
             capability = cap;
             speed = moveSpeed;
@@ -61,8 +66,10 @@ namespace Ordia.T4
             {
                 visual.transform.SetParent(transform, false);
                 visual.transform.localPosition = Vector3.zero;
-                visual.transform.localRotation = Quaternion.identity;
+                visual.transform.localRotation = Quaternion.Euler(0f, visualYaw, 0f);
                 visualRoot = visual.transform;
+                // 壁の向こう側にいるときはワイヤーフレームのゴーストを重ねる
+                AgentWireGhost.Attach(gameObject, visual, accentColor);
             }
         }
 
@@ -156,7 +163,9 @@ namespace Ordia.T4
                 {
                     bool arrivedByNav = !nav.pathPending && nav.remainingDistance <= 1.0f;
                     bool arrivedByDistance = Vector3.Distance(transform.position, goal) < 1.0f;
-                    if (arrivedByNav || arrivedByDistance)
+                    // 階が違う場所（デッキ下など）を「到着」と誤認しないよう、高さも一致を要求する
+                    bool sameLevel = Mathf.Abs(transform.position.y - goal.y) < 1.5f;
+                    if ((arrivedByNav && sameLevel) || arrivedByDistance)
                     {
                         hasArrived = true;
                         phase = AgentPhase.Working;
@@ -189,7 +198,6 @@ namespace Ordia.T4
                     phase = AgentPhase.Working;
                 }
             }
-
             if ((phase == AgentPhase.Working || phase == AgentPhase.Waiting) && target != null)
             {
                 Vector3 look = target.MarkerPosition - transform.position;

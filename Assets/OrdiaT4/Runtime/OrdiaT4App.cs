@@ -11,6 +11,9 @@ namespace Ordia.T4
     {
         public enum Phase { Title, Playing, Cleared, TimeUp, AdminDown }
 
+        /// <summary>検証用: カーソルロックが無い環境（バッチのプレイモード等）でもゲーム進行を進める。</summary>
+        public static bool DebugAutoRun;
+
         public const float SessionSeconds = 150f;
         public const float TempActivateAt = 45f;
         public const float TempLifeSeconds = 60f;
@@ -58,8 +61,11 @@ namespace Ordia.T4
         private AgentMachine tempAgent;
         private AgentMachine agentDownVictim;
         private PlayerFpsController player;
-        private GameObject shutterBarrier;
+        private ShutterDoor shutterDoor;
         private Transform stageRoot;
+        private Vector3 solBayPos;
+        private float cascadeAlertUntil;
+        private string cascadeAlertText = "";
         private Material lineGreen;
         private Material lineYellow;
         private Material lineRed;
@@ -214,42 +220,79 @@ namespace Ordia.T4
 
             stageRoot = new GameObject("Stage").transform;
 
+            // ---- shell: tall outer walls (2F / 3F must not be visible from the ground) ----
             OrdiaT4StageBuilder.Cube(stageRoot, "Ground", new Vector3(0f, -0.25f, 0f), new Vector3(46f, 0.5f, 46f), Quaternion.identity, "Floor");
-            OrdiaT4StageBuilder.Cube(stageRoot, "WallNorth", new Vector3(0f, 3f, 22.5f), new Vector3(46f, 6f, 1f), Quaternion.identity, "Wall");
-            OrdiaT4StageBuilder.Cube(stageRoot, "WallSouth", new Vector3(0f, 3f, -22.5f), new Vector3(46f, 6f, 1f), Quaternion.identity, "Wall");
-            OrdiaT4StageBuilder.Cube(stageRoot, "WallEast", new Vector3(22.5f, 3f, 0f), new Vector3(1f, 6f, 46f), Quaternion.identity, "Wall");
-            OrdiaT4StageBuilder.Cube(stageRoot, "WallWest", new Vector3(-22.5f, 3f, 0f), new Vector3(1f, 6f, 46f), Quaternion.identity, "Wall");
+            const float OuterH = 10.5f;
+            OrdiaT4StageBuilder.Cube(stageRoot, "WallNorth", new Vector3(0f, OuterH * 0.5f, 22.5f), new Vector3(46f, OuterH, 1f), Quaternion.identity, "Wall");
+            OrdiaT4StageBuilder.Cube(stageRoot, "WallSouth", new Vector3(0f, OuterH * 0.5f, -22.5f), new Vector3(46f, OuterH, 1f), Quaternion.identity, "Wall");
+            OrdiaT4StageBuilder.Cube(stageRoot, "WallEast", new Vector3(22.5f, OuterH * 0.5f, 0f), new Vector3(1f, OuterH, 46f), Quaternion.identity, "Wall");
+            OrdiaT4StageBuilder.Cube(stageRoot, "WallWest", new Vector3(-22.5f, OuterH * 0.5f, 0f), new Vector3(1f, OuterH, 46f), Quaternion.identity, "Wall");
+            // gallery trim at the old 6 m line (reads as an upper tier of the hull wall)
+            OrdiaT4StageBuilder.Cube(stageRoot, "TrimNorth", new Vector3(0f, 6.05f, 21.88f), new Vector3(46f, 0.3f, 0.24f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "TrimSouth", new Vector3(0f, 6.05f, -21.88f), new Vector3(46f, 0.3f, 0.24f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "TrimEast", new Vector3(21.88f, 6.05f, 0f), new Vector3(0.24f, 0.3f, 46f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "TrimWest", new Vector3(-21.88f, 6.05f, 0f), new Vector3(0.24f, 0.3f, 46f), Quaternion.identity, "Platform");
 
+            // ---- sector partitions: 5.5 m walls, 2.8 m gate openings ----
+            // H1 (z = -11.5): Ingress (south) | north sectors. Gates: west x -21.5..-18.4 / main x -4..4 / east x 15..19.5
+            const float PartH = 5.5f;
+            const float GateH = 2.8f;
+            AddPartition("H1_0", new Vector3(-21.75f, PartH * 0.5f, -11.5f), new Vector3(0.5f, PartH, 0.5f));
+            AddPartition("H1_1", new Vector3(-11.2f, PartH * 0.5f, -11.5f), new Vector3(14.4f, PartH, 0.5f));
+            AddPartition("H1_2", new Vector3(9.5f, PartH * 0.5f, -11.5f), new Vector3(11.0f, PartH, 0.5f));
+            AddPartition("H1_3", new Vector3(20.75f, PartH * 0.5f, -11.5f), new Vector3(2.5f, PartH, 0.5f));
+            AddLintel("H1_LintelW", new Vector3(-19.95f, (GateH + PartH) * 0.5f, -11.5f), new Vector3(3.1f, PartH - GateH, 0.5f));
+            AddLintel("H1_LintelMain", new Vector3(0f, (GateH + PartH) * 0.5f, -11.5f), new Vector3(8.0f, PartH - GateH, 0.5f));
+            AddLintel("H1_LintelE", new Vector3(17.25f, (GateH + PartH) * 0.5f, -11.5f), new Vector3(4.5f, PartH - GateH, 0.5f));
+            // V_W (x = -7.5): Control block (west) | Central. Door z 13.0..16.5
+            AddPartition("VW_0", new Vector3(-7.5f, PartH * 0.5f, 0.875f), new Vector3(0.5f, PartH, 24.25f));
+            AddPartition("VW_1", new Vector3(-7.5f, PartH * 0.5f, 19.25f), new Vector3(0.5f, PartH, 5.5f));
+            AddLintel("VW_Lintel", new Vector3(-7.5f, (GateH + PartH) * 0.5f, 14.75f), new Vector3(0.5f, PartH - GateH, 3.5f));
+            // V_E (x = 13.25): Central | Power bay (east). Doors z -8..-4.5 and z 18.6..22.0
+            AddPartition("VE_0", new Vector3(13.25f, PartH * 0.5f, -9.625f), new Vector3(0.5f, PartH, 3.25f));
+            AddPartition("VE_1", new Vector3(13.25f, PartH * 0.5f, 7.05f), new Vector3(0.5f, PartH, 23.1f));
+            AddLintel("VE_LintelS", new Vector3(13.25f, (GateH + PartH) * 0.5f, -6.25f), new Vector3(0.5f, PartH - GateH, 3.5f));
+            AddLintel("VE_LintelN", new Vector3(13.25f, (GateH + PartH) * 0.5f, 20.3f), new Vector3(0.5f, PartH - GateH, 3.4f));
+
+            // ---- 2F: PlatformL1 (x -1..13, z 8..18, top 2.8) enclosed as a room block ----
             OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL1", new Vector3(6f, 2.6f, 13f), new Vector3(14f, 0.4f, 10f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "RampL1", new Vector3(6f, 1.27f, 5.5f), new Vector3(4f, 0.3f, 6.0f), Quaternion.Euler(-28.8f, 0f, 0f), "Ramp");
+            // room walls on the deck 2.8 -> 5.4 (ramp mouth x 4..8 at z = 8.15)
+            AddPartition("L1Room_N", new Vector3(6f, 4.1f, 17.85f), new Vector3(14.3f, 2.6f, 0.3f));
+            AddPartition("L1Room_W", new Vector3(-0.85f, 4.1f, 13f), new Vector3(0.3f, 2.6f, 10.3f));
+            AddPartition("L1Room_SW", new Vector3(1.5f, 4.1f, 8.15f), new Vector3(5.0f, 2.6f, 0.3f));
+            AddPartition("L1Room_SE", new Vector3(10.5f, 4.1f, 8.15f), new Vector3(5.0f, 2.6f, 0.3f));
+            AddLintel("L1Room_Lintel", new Vector3(6f, 5.275f, 8.15f), new Vector3(4.0f, 0.25f, 0.3f));
+            // under-slab skirt (ground -> 2.4): the deck no longer floats. West side stays open as a tunnel mouth.
+            AddPartition("L1Skirt_N", new Vector3(6f, 1.2f, 17.85f), new Vector3(14.3f, 2.4f, 0.3f));
+            AddPartition("L1Skirt_SW", new Vector3(1.5f, 1.2f, 8.15f), new Vector3(5.0f, 2.4f, 0.3f));
+            AddPartition("L1Skirt_SE", new Vector3(10.5f, 1.2f, 8.15f), new Vector3(5.0f, 2.4f, 0.3f));
 
+            // ---- 3F: PlatformL2 (x -18..-8, z -11..1, top 4.4) enclosed as a room block ----
             OrdiaT4StageBuilder.Cube(stageRoot, "PlatformL2", new Vector3(-13f, 4.2f, -5f), new Vector3(10f, 0.4f, 12f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "RampL2", new Vector3(-13f, 2.12f, 5f), new Vector3(4f, 0.3f, 9.6f), Quaternion.Euler(28.8f, 0f, 0f), "Ramp");
-            OrdiaT4StageBuilder.Cube(stageRoot, "PillarL2", new Vector3(-13f, 2.1f, -6f), new Vector3(1.2f, 4.2f, 1.2f), Quaternion.identity, "Cover");
-
-            // ---- parapets: make L1 / L2 read as raised floors when seen from the ground ----
-            // PlatformL1 (top y=2.8, x -1..13, z 8..18), gap at the ramp mouth x 3.4..8.6
-            AddParapet("ParapetL1_N", new Vector3(6f, 3.33f, 17.86f), new Vector3(14f, 1.05f, 0.28f), Quaternion.identity);
-            AddParapet("ParapetL1_E", new Vector3(12.86f, 3.33f, 13f), new Vector3(0.28f, 1.05f, 10f), Quaternion.identity);
-            AddParapet("ParapetL1_W", new Vector3(-0.86f, 3.33f, 13f), new Vector3(0.28f, 1.05f, 10f), Quaternion.identity);
-            AddParapet("ParapetL1_SW", new Vector3(1.2f, 3.33f, 8.14f), new Vector3(4.4f, 1.05f, 0.28f), Quaternion.identity);
-            AddParapet("ParapetL1_SE", new Vector3(10.8f, 3.33f, 8.14f), new Vector3(4.4f, 1.05f, 0.28f), Quaternion.identity);
-            // PlatformL2 (top y=4.4, x -18..-8, z -11..1), gap at the ramp mouth x -15.4..-10.6
-            AddParapet("ParapetL2_N", new Vector3(-13f, 4.93f, -10.86f), new Vector3(10f, 1.05f, 0.28f), Quaternion.identity);
-            AddParapet("ParapetL2_E", new Vector3(-8.14f, 4.93f, -5f), new Vector3(0.28f, 1.05f, 12f), Quaternion.identity);
-            AddParapet("ParapetL2_W", new Vector3(-17.86f, 4.93f, -5f), new Vector3(0.28f, 1.05f, 12f), Quaternion.identity);
-            AddParapet("ParapetL2_SW", new Vector3(-16.7f, 4.93f, 1.14f), new Vector3(2.6f, 1.05f, 0.28f), Quaternion.identity);
-            AddParapet("ParapetL2_SE", new Vector3(-9.3f, 4.93f, 1.14f), new Vector3(2.6f, 1.05f, 0.28f), Quaternion.identity);
-            // ramp side walls (same pitch as the ramp, 0.9 m high)
+            AddPartition("PillarL2", new Vector3(-13f, 2.1f, -6f), new Vector3(1.2f, 4.2f, 1.2f));
+            AddPartition("L2Room_N", new Vector3(-13f, 5.8f, -10.85f), new Vector3(10.3f, 2.8f, 0.3f));
+            AddPartition("L2Room_W", new Vector3(-17.85f, 5.8f, -5f), new Vector3(0.3f, 2.8f, 12.3f));
+            AddPartition("L2Room_E", new Vector3(-8.15f, 5.8f, -5f), new Vector3(0.3f, 2.8f, 12.3f));
+            AddPartition("L2Room_SW", new Vector3(-16.475f, 5.8f, 1.15f), new Vector3(3.05f, 2.8f, 0.3f));
+            AddPartition("L2Room_SE", new Vector3(-9.525f, 5.8f, 1.15f), new Vector3(3.05f, 2.8f, 0.3f));
+            AddLintel("L2Room_Lintel", new Vector3(-13f, 7.05f, 1.15f), new Vector3(3.9f, 0.3f, 0.3f));
+            AddPartition("L2Skirt_N", new Vector3(-13f, 2.0f, -10.85f), new Vector3(10.3f, 4.0f, 0.3f));
+            AddPartition("L2Skirt_W", new Vector3(-17.85f, 2.0f, -5f), new Vector3(0.3f, 4.0f, 12.3f));
+            AddPartition("L2Skirt_E", new Vector3(-8.15f, 2.0f, -5f), new Vector3(0.3f, 4.0f, 12.3f));
+            AddPartition("L2Skirt_SW", new Vector3(-16.475f, 2.0f, 1.15f), new Vector3(3.05f, 4.0f, 0.3f));
+            AddPartition("L2Skirt_SE", new Vector3(-9.525f, 2.0f, 1.15f), new Vector3(3.05f, 4.0f, 0.3f));
             Quaternion rampRot1 = Quaternion.Euler(-28.8f, 0f, 0f);
-            AddParapet("RampWallL1_W", new Vector3(4.1f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1);
-            AddParapet("RampWallL1_E", new Vector3(7.9f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1);
             Quaternion rampRot2 = Quaternion.Euler(28.8f, 0f, 0f);
-            AddParapet("RampWallL2_W", new Vector3(-14.9f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2);
-            AddParapet("RampWallL2_E", new Vector3(-11.1f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2);
+            // ramp side kerbs (same pitch as the ramp)
+            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL1_W", new Vector3(4.1f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL1_E", new Vector3(7.9f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL2_W", new Vector3(-14.9f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL2_E", new Vector3(-11.1f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2, "Cover");
 
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover1", new Vector3(-4f, 0.75f, -4f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
-            OrdiaT4StageBuilder.Cube(stageRoot, "Cover2", new Vector3(13.5f, 0.75f, 4f), new Vector3(2.4f, 1.5f, 2.4f), Quaternion.identity, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, "Cover2", new Vector3(17.8f, 0.75f, 2.2f), new Vector3(2.4f, 1.5f, 2.4f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover3", new Vector3(3f, 0.6f, 1.5f), new Vector3(3f, 1.2f, 1.5f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover4", new Vector3(16f, 0.75f, -3f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover5", new Vector3(-4f, 0.75f, 13f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
@@ -257,14 +300,23 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "GantryBox", new Vector3(-17f, 5.15f, -9.5f), new Vector3(1.4f, 1.5f, 1.4f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "L1Box", new Vector3(11f, 3.4f, 16f), new Vector3(1.4f, 1.2f, 1.4f), Quaternion.identity, "Cover");
 
+            // ---- Tripo sector gate arches on the side doors (decorative, no colliders) ----
+            AddEnvProp("sector_gate", new Vector3(-7.5f, 0f, 14.75f), 90f, 2.75f);
+            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, -6.25f), 90f, 2.75f);
+            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, 20.3f), 90f, 2.75f);
+            AddEnvProp("sector_gate", new Vector3(-19.95f, 0f, -11.5f), 90f, 2.75f);
+
             // ---- environment props (Day2 Tripo prefabs; greybox fallback when missing) ----
             AddEnvProps();
 
-            // emergency shutter barrier (blocked until a Shutter cascade activates)
-            shutterBarrier = OrdiaT4StageBuilder.Cube(stageRoot, "ShutterBarrier", new Vector3(-13f, 3.1f, 4.5f), new Vector3(4.4f, 2.6f, 0.5f), Quaternion.identity, "Wall");
-            shutterBarrier.SetActive(false);
+            // ---- emergency shutter on the L2 ramp approach: lowers into the passage and blocks it ----
+            shutterDoor = ShutterDoor.Create(stageRoot, new Vector3(-13f, 0f, 9.2f), 3.9f, 3.0f);
+            AddEnvProp("shutter_housing", new Vector3(-13f, 6.45f, 9.2f), 90f, 0.85f);
 
-            Debug.Log("ORDIA_LAYOUT: PlatformL1 top=2.80 bottom=2.40; RampL1 center=(6,1.27,5.5) size=(4,0.3,6.0)");
+            // ---- SOL standby bay (always visible in the Ingress hall) ----
+            AddSolBay();
+
+            Debug.Log("ORDIA_LAYOUT: outerWallH=10.5 partitionH=5.5 gateH=2.8; L1roomTop=5.40 L2roomTop=7.20; shutter=(-13,0,9.2); solBay=" + solBayPos.ToString("F1"));
 
             // ---- NavMesh (runtime bake from stage colliders) ----
             BuildNavMesh();
@@ -291,6 +343,7 @@ namespace Ordia.T4
             camGo.AddComponent<AudioListener>();
             playerCamera = cam;
             player.Init(camGo.transform);
+            AgentWireGhost.Viewer = camGo.transform;
 
             // ---- root incidents ----
             IncidentSite rootA = AddRoot("A", "COOLANT LEVEL LOW", "Coolant dropped below spec", new Vector3(10f, 0.05f, 19f), "AccentCyan", "incident_pump_a", 1.4f, 0f);
@@ -300,8 +353,8 @@ namespace Ordia.T4
 
             // ---- cascade accidents (kind, parent root, position, delay from session start) ----
             AddCascade("C1", "FREEZE ZONE", AccidentKind.Cold, rootA, new Vector3(8f, 2.85f, 12f), 22f, "AccentCyan");
-            AddCascade("C2", "FIRE", AccidentKind.Fire, rootB, new Vector3(15f, 0.05f, 4f), 28f, "AccentOrange");
-            AddCascade("C3", "EMERGENCY SHUTTER", AccidentKind.Shutter, rootB, new Vector3(-13f, 3.5f, 4.5f), 34f, "AccentAmber");
+            AddCascade("C2", "FIRE", AccidentKind.Fire, rootB, new Vector3(16.2f, 0.05f, 5.5f), 28f, "AccentOrange");
+            AddCascade("C3", "EMERGENCY SHUTTER", AccidentKind.Shutter, rootB, new Vector3(-13f, 0.05f, 11.2f), 34f, "AccentAmber");
             AddCascade("C4", "NO OXYGEN", AccidentKind.NoOxygen, rootC, new Vector3(2f, 0.05f, 12f), 30f, "AccentViolet");
             AddCascade("C5", "SYSTEM LOCK", AccidentKind.SystemLock, rootD, new Vector3(-15.5f, 4.45f, -4f), 36f, "AccentAmber");
             AddCascade("C6", "AGENT DOWN", AccidentKind.AgentDown, rootD, new Vector3(-13f, 4.45f, -8f), 48f, "AccentWhite");
@@ -311,21 +364,22 @@ namespace Ordia.T4
             AddGroundProp("fx_scorch_b", new Vector3(15.9f, 0.05f, -0.8f), 0f, 1.6f);
             AddGroundProp("fx_broken_duct_c", new Vector3(3.7f, 2.85f, 13.1f), 0f, 2.2f);
             AddGroundProp("fx_cable_bundle_d", new Vector3(-11.9f, 4.45f, -9.0f), 0f, 1.8f);
+            // oxygen-deficiency warning beacon at the approach to the C4 zone
+            AddEnvProp("hazard_o2_sign", new Vector3(-3.0f, 0f, 9.4f), 180f, 1.7f);
 
             // ---- item pickups (6 kinds, 3 can be carried) ----
-            AddPickup(ItemKind.Extinguisher, new Vector3(-5f, 0.05f, -14f));
-            AddPickup(ItemKind.ColdSuit, new Vector3(-3f, 0.05f, -14f));
-            AddPickup(ItemKind.OxygenTank, new Vector3(-1f, 0.05f, -14f));
-            AddPickup(ItemKind.Wrench, new Vector3(1f, 0.05f, -14f));
-            AddPickup(ItemKind.CardKey, new Vector3(3f, 0.05f, -14f));
-            AddPickup(ItemKind.EnergyCan, new Vector3(5f, 0.05f, -14f));
+            AddPickup(ItemKind.Extinguisher, new Vector3(-5f, 0.05f, -15f));
+            AddPickup(ItemKind.ColdSuit, new Vector3(-3f, 0.05f, -15f));
+            AddPickup(ItemKind.OxygenTank, new Vector3(-1f, 0.05f, -15f));
+            AddPickup(ItemKind.Wrench, new Vector3(1f, 0.05f, -15f));
+            AddPickup(ItemKind.CardKey, new Vector3(3f, 0.05f, -15f));
+            AddPickup(ItemKind.EnergyCan, new Vector3(5f, 0.05f, -15f));
 
             // ---- agents: FILLA (high cost / slow / high reasoning), TERRA (mid), LUNA (low / fast / low) ----
-            AgentMachine filla = CreateAgent("FILLA", "REASONING-HIGH", 2.8f, 4.0f, false, new Vector3(-2.5f, 0f, -12f), "agent_filla", "AccentCyan");
-            AgentMachine terra = CreateAgent("TERRA", "REASONING-MID", 3.8f, 3.0f, false, new Vector3(0f, 0f, -12f), "agent_terra", "AccentOrange");
-            AgentMachine luna = CreateAgent("LUNA", "REASONING-LOW", 5.6f, 2.0f, false, new Vector3(2.5f, 0f, -12f), "agent_luna", "AccentViolet");
-            tempAgent = CreateAgent("SOL-TEMP", "OMNI / ULTRA-COST", 4.5f, 8.0f, true, new Vector3(20f, 0f, -20f), "agent_temp", "AccentAmber");
-            tempAgent.gameObject.SetActive(false);
+            AgentMachine filla = CreateAgent("FILLA", "REASONING-HIGH", 2.8f, 4.0f, false, new Vector3(-2.5f, 0f, -13f), "agent_filla", "AccentCyan");
+            AgentMachine terra = CreateAgent("TERRA", "REASONING-MID", 3.8f, 3.0f, false, new Vector3(0f, 0f, -13f), "agent_terra", "AccentOrange");
+            AgentMachine luna = CreateAgent("LUNA", "REASONING-LOW", 5.6f, 2.0f, false, new Vector3(2.5f, 0f, -13f), "agent_luna", "AccentViolet");
+            tempAgent = CreateAgent("SOL", "OMNI / ULTRA-COST", 4.5f, 8.0f, true, solBayPos, "agent_sol", "AccentAmber", -90f);
 
             filla.dispatchCost = CostFilla;
             terra.dispatchCost = CostTerra;
@@ -404,20 +458,7 @@ namespace Ordia.T4
             AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -8f), 90f, 4.05f);
             AddEnvProp("stage_pillar", new Vector3(-16f, 0f, -1f), 0f, 4.05f);
             AddEnvProp("stage_pillar", new Vector3(-10f, 0f, -1f), 90f, 4.05f);
-            // railings on PlatformL1 edges
-            AddEnvProp("stage_railing", new Vector3(3f, 2.8f, 17.85f), 0f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(8.5f, 2.8f, 17.85f), 0f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(12.85f, 2.8f, 11f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(12.85f, 2.8f, 15f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.8f, 11f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-0.85f, 2.8f, 16f), 90f, 1.0f);
-            // railings on PlatformL2 edges (leave the ramp mouth open)
-            AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -8f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-17.85f, 4.4f, -3f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-8.15f, 4.4f, -8f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-8.15f, 4.4f, -3f), 90f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-17f, 4.4f, 0.85f), 0f, 1.0f);
-            AddEnvProp("stage_railing", new Vector3(-9.2f, 4.4f, 0.85f), 0f, 1.0f);
+            // railings on PlatformL1/L2 edges were replaced by the enclosed room walls (L1Room_* / L2Room_*)
             // control console + pipe runs + overhead gantry + cargo crates
             AddEnvProp("stage_console", new Vector3(-10.6f, 4.4f, -9.8f), 180f, 1.25f);
             AddEnvProp("stage_pipes", new Vector3(16.5f, 0f, 21.0f), 0f, 2.4f);
@@ -430,9 +471,40 @@ namespace Ordia.T4
             AddEnvProp("stage_crates", new Vector3(11.2f, 2.8f, 16.6f), 40f, 1.35f);
         }
 
-        private void AddParapet(string name, Vector3 pos, Vector3 size, Quaternion rot)
+        private void AddPartition(string name, Vector3 pos, Vector3 size)
         {
-            OrdiaT4StageBuilder.Cube(stageRoot, name, pos, size, rot, "Cover");
+            OrdiaT4StageBuilder.Cube(stageRoot, name, pos, size, Quaternion.identity, "Platform");
+        }
+
+        private void AddLintel(string name, Vector3 pos, Vector3 size)
+        {
+            OrdiaT4StageBuilder.Cube(stageRoot, name, pos, size, Quaternion.identity, "Cover");
+        }
+
+        /// <summary>SOL の待機ベイ（入口ホール東側）。SOL は出動までここに立っている。</summary>
+        private void AddSolBay()
+        {
+            solBayPos = new Vector3(8.5f, 0f, -18.2f);
+            Transform bay = new GameObject("SolStandbyBay").transform;
+            bay.SetParent(stageRoot, false);
+            bay.position = solBayPos;
+            OrdiaT4StageBuilder.Cylinder(bay, "Pad", new Vector3(0f, 0.03f, 0f), new Vector3(2.8f, 0.03f, 2.8f), "Cover");
+            OrdiaT4StageBuilder.Cube(bay, "Stripe", new Vector3(0f, 0.075f, 1.32f), new Vector3(2.6f, 0.02f, 0.2f), Quaternion.identity, "AccentAmber");
+            OrdiaT4StageBuilder.Cube(bay, "Stripe2", new Vector3(0f, 0.075f, -1.32f), new Vector3(2.6f, 0.02f, 0.2f), Quaternion.identity, "AccentAmber");
+            OrdiaT4StageBuilder.Cube(bay, "Back", new Vector3(0f, 1.35f, -1.55f), new Vector3(3.2f, 2.7f, 0.22f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(bay, "PostW", new Vector3(-1.65f, 1.45f, -1.5f), new Vector3(0.26f, 2.9f, 0.4f), Quaternion.identity, "Cover");
+            OrdiaT4StageBuilder.Cube(bay, "PostE", new Vector3(1.65f, 1.45f, -1.5f), new Vector3(0.26f, 2.9f, 0.4f), Quaternion.identity, "Cover");
+            OrdiaT4StageBuilder.Cube(bay, "Top", new Vector3(0f, 2.82f, -1.5f), new Vector3(3.6f, 0.28f, 0.44f), Quaternion.identity, "Cover");
+            OrdiaT4StageBuilder.Cube(bay, "LightBar", new Vector3(0f, 2.62f, -1.32f), new Vector3(2.6f, 0.14f, 0.1f), Quaternion.identity, "AccentAmber");
+            GameObject l = new GameObject("BayLight");
+            l.transform.SetParent(bay, false);
+            l.transform.localPosition = new Vector3(0f, 2.3f, 0.4f);
+            var li = l.AddComponent<Light>();
+            li.type = LightType.Point;
+            li.color = new Color(1f, 0.78f, 0.35f);
+            li.range = 7.5f;
+            li.intensity = 1.3f;
+            li.shadows = LightShadows.None;
         }
 
         private void AddGroundProp(string key, Vector3 pos, float yaw, float footprint)
@@ -447,13 +519,13 @@ namespace Ordia.T4
             go.transform.SetParent(stageRoot, true);
         }
 
-        private AgentMachine CreateAgent(string agentName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, string visualKey, string accentMat)
+        private AgentMachine CreateAgent(string agentName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, string visualKey, string accentMat, float visualYaw = 0f)
         {
             GameObject go = new GameObject(agentName);
             go.transform.position = dock;
             var agent = go.AddComponent<AgentMachine>();
             GameObject visual = OrdiaT4StageBuilder.AgentVisual(visualKey, accentMat, 1.7f);
-            agent.Init(agentName, cap, moveSpeed, rate, temporary, dock, visual);
+            agent.Init(agentName, cap, moveSpeed, rate, temporary, dock, visual, OrdiaT4StageBuilder.AccentColor(accentMat), visualYaw);
             return agent;
         }
 
@@ -529,10 +601,16 @@ namespace Ordia.T4
             site.level = LevelOf(MarkerGroundY(pos));
             AddLevelShaft(site, pos, accentMat);
 
-            // accident effect: hidden until this cascade activates
-            IncidentFx cfx = IncidentFx.Create(go.transform, kind, 2.4f, 2.0f, OrdiaT4StageBuilder.Mat(accentMat));
+            // accident effect: hidden until this cascade activates. Cascades are bigger, brighter and pass through walls' sight lines.
+            IncidentFx cfx = IncidentFx.Create(go.transform, kind, 3.1f, 2.8f, OrdiaT4StageBuilder.Mat(accentMat), 0, true);
             cfx.gameObject.SetActive(false);
             cascadeFx.Add(cfx);
+            if (kind == AccidentKind.NoOxygen)
+            {
+                // the zone itself reads as NO OXYGEN before the push-back even triggers.
+                // 見た目のシェルは押し戻し境界より少し内側にして、境界に立っても画面が覆われないようにする
+                HazardZoneFx.Create(cfx.transform, Mathf.Max(1f, site.zoneRadius - 0.25f), 2.3f, new Color(0.62f, 0.36f, 1f));
+            }
 
             cascades.Add(site);
             return site;
@@ -584,22 +662,29 @@ namespace Ordia.T4
 
         private void BuildNavMesh()
         {
-            Physics.SyncTransforms();
-            Bounds bounds = new Bounds(new Vector3(0f, 4f, 0f), new Vector3(52f, 16f, 52f));
-            NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
-            settings.agentRadius = 0.45f;
-            settings.agentHeight = 1.7f;
-            settings.agentSlope = 45f;
-            settings.agentClimb = 0.5f;
-            settings.minRegionArea = 2f;
-            var sources = new List<NavMeshBuildSource>();
-            var markups = new List<NavMeshBuildMarkup>();
-            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
-            navData = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
-            if (navData != null)
+            try
             {
-                navInstance = NavMesh.AddNavMeshData(navData);
-                Debug.Log("ORDIA_NAV: built, sources=" + sources.Count);
+                Physics.SyncTransforms();
+                Bounds bounds = new Bounds(new Vector3(0f, 4f, 0f), new Vector3(52f, 16f, 52f));
+                NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
+                settings.agentRadius = 0.45f;
+                settings.agentHeight = 1.7f;
+                settings.agentSlope = 45f;
+                settings.agentClimb = 0.5f;
+                settings.minRegionArea = 2f;
+                var sources = new List<NavMeshBuildSource>();
+                var markups = new List<NavMeshBuildMarkup>();
+                NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+                navData = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+                if (navData != null)
+                {
+                    navInstance = NavMesh.AddNavMeshData(navData);
+                    Debug.Log("ORDIA_NAV: built, sources=" + sources.Count);
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("ORDIA_NAV: bake failed (agents fall back to direct movement): " + e.Message);
             }
         }
 
@@ -781,7 +866,7 @@ namespace Ordia.T4
                 Cursor.visible = true;
             }
 
-            if (Cursor.lockState != CursorLockMode.Locked)
+            if (!DebugAutoRun && Cursor.lockState != CursorLockMode.Locked)
             {
                 if (player != null) player.InputEnabled = false;
                 if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
@@ -829,8 +914,8 @@ namespace Ordia.T4
                     {
                         tempDeployed = true;
                         tempRemaining = TempLifeSeconds;
-                        tempAgent.gameObject.SetActive(true);
                         AssignAgent(tempAgent, target);
+                        Debug.Log("ORDIA_SOL: deployed from standby bay to " + target.id);
                         ShowBanner(OrdiaT4Loc.F("b_temp_deployed", target.id));
                     }
                     else if (!tempBlockedNotified)
@@ -852,7 +937,7 @@ namespace Ordia.T4
                             tempAgent.target.assignedAgent = null;
                         }
                         tempAgent.Withdraw();
-                        tempAgent.gameObject.SetActive(false);
+                        Debug.Log("ORDIA_SOL: shift over, returning to standby bay");
                         ShowBanner(OrdiaT4Loc.T("b_sol_withdrawn"));
                     }
                 }
@@ -974,7 +1059,7 @@ namespace Ordia.T4
                 {
                     if (agents[a].phase == AgentPhase.Docked || agents[a].phase == AgentPhase.Done) { idle = agents[a]; break; }
                 }
-                if (idle == null && tempAgent != null && tempAgent.gameObject.activeSelf
+                if (idle == null && tempAgent != null && tempDeployed && tempRemaining > 0f
                     && (tempAgent.phase == AgentPhase.Docked || tempAgent.phase == AgentPhase.Done))
                 {
                     idle = tempAgent;
@@ -1044,6 +1129,13 @@ namespace Ordia.T4
                 var c = cascades[i];
                 if (!c.cascadeActive || c.resolved || c.prevented) continue;
                 float d = Vector3.Distance(ppos, c.MarkerPosition);
+                // partition walls shield the zones: a hazard only affects you on its own side (line of sight)
+                RaycastHit zhit;
+                if (Physics.Linecast(ppos + Vector3.up * 1.15f, c.MarkerPosition + Vector3.up * 0.6f, out zhit, ~0, QueryTriggerInteraction.Ignore)
+                    && !zhit.collider.transform.IsChildOf(c.transform))
+                {
+                    continue;
+                }
                 switch (c.kind)
                 {
                     case AccidentKind.Fire:
@@ -1180,11 +1272,13 @@ namespace Ordia.T4
             int fxIndex = cascades.IndexOf(c);
             if (fxIndex >= 0 && fxIndex < cascadeFx.Count && cascadeFx[fxIndex] != null) cascadeFx[fxIndex].gameObject.SetActive(true);
             ShowBanner(OrdiaT4Loc.F("b_cascade", c.id, OrdiaT4Loc.Incident(c.id, c.title)));
+            cascadeAlertText = OrdiaT4Loc.F("cascade_alert", c.id, OrdiaT4Loc.Incident(c.id, c.title));
+            cascadeAlertUntil = Time.unscaledTime + 3.4f;
 
             switch (c.kind)
             {
                 case AccidentKind.Shutter:
-                    if (shutterBarrier != null) shutterBarrier.SetActive(true);
+                    if (shutterDoor != null) shutterDoor.Lower();
                     break;
                 case AccidentKind.SystemLock:
                     for (int i = 0; i < cascades.Count; i++)
@@ -1224,7 +1318,7 @@ namespace Ordia.T4
             clearedCascades++;
             int fxIndex = cascades.IndexOf(c);
             if (fxIndex >= 0 && fxIndex < cascadeFx.Count && cascadeFx[fxIndex] != null) cascadeFx[fxIndex].gameObject.SetActive(false);
-            if (c.kind == AccidentKind.Shutter && shutterBarrier != null) shutterBarrier.SetActive(false);
+            if (c.kind == AccidentKind.Shutter && shutterDoor != null) shutterDoor.Raise();
             if (c.kind == AccidentKind.AgentDown && agentDownVictim != null)
             {
                 AgentMachine revived = agentDownVictim;
@@ -1637,6 +1731,22 @@ namespace Ordia.T4
                         c.id + " " + OrdiaT4Loc.Incident(c.id, c.title) + " " + OrdiaT4Loc.T("lv_" + c.level),
                         new Color(1f, 0.9f, 0.8f), h, fs, 22f);
                 }
+                // sector names above the gate lintels
+                DrawWorldTag(new Vector3(0f, 3.35f, -11.4f), OrdiaT4Loc.T("sec_central"), new Color(0.55f, 0.9f, 1f), h, fs, 45f);
+                DrawWorldTag(new Vector3(-19.95f, 3.35f, -11.4f), OrdiaT4Loc.T("sec_west"), new Color(1f, 0.85f, 0.5f), h, fs, 45f);
+                DrawWorldTag(new Vector3(17.25f, 3.35f, -11.4f), OrdiaT4Loc.T("sec_east"), new Color(1f, 0.7f, 0.45f), h, fs, 45f);
+                DrawWorldTag(new Vector3(0f, 4.3f, -21.8f), OrdiaT4Loc.T("sec_ingress"), new Color(0.8f, 0.88f, 1f), h, fs, 50f);
+                // SOL standby bay marker
+                DrawWorldTag(solBayPos + Vector3.up * 3.15f, OrdiaT4Loc.T("sol_bay"), new Color(1f, 0.85f, 0.4f), h, fs, 42f);
+                // blinking oxygen-deficiency warning above the active zone
+                for (int i = 0; i < cascades.Count; i++)
+                {
+                    var cz = cascades[i];
+                    if (cz.kind != AccidentKind.NoOxygen || !cz.cascadeActive || cz.resolved || cz.prevented) continue;
+                    float blink = 0.62f + 0.38f * Mathf.Sin(Time.time * 5f);
+                    DrawWorldTag(cz.transform.position + Vector3.up * 3.2f, OrdiaT4Loc.T("zone_nooxygen"),
+                        new Color(0.86f, 0.62f, 1f, blink), h, fs, 36f);
+                }
             }
 
             // inventory (bottom left)
@@ -1675,6 +1785,50 @@ namespace Ordia.T4
             if (!string.IsNullOrEmpty(banner) && Time.unscaledTime < bannerUntil)
             {
                 GUI.Label(new Rect(0f, h * 0.12f, w, fs * 3.2f), banner, _big);
+            }
+
+            // ---- cascade alert: red frame flash + off-screen pointers to active cascades ----
+            if (phase == Phase.Playing && Time.unscaledTime < cascadeAlertUntil)
+            {
+                float k = Mathf.Clamp01((cascadeAlertUntil - Time.unscaledTime) / 3.4f);
+                float a = (0.25f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 10f))) * (0.35f + 0.65f * k);
+                GUI.color = new Color(1f, 0.16f, 0.10f, a);
+                float bt = fs * 0.8f;
+                GUI.DrawTexture(new Rect(0f, 0f, w, bt), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0f, h - bt, w, bt), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0f, 0f, bt, h), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(w - bt, 0f, bt, h), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.45f, 0.30f, 0.65f + 0.35f * k);
+                GUI.Label(new Rect(0f, h * 0.185f, w, fs * 3f), cascadeAlertText, _big);
+                GUI.color = Color.white;
+            }
+            if (phase == Phase.Playing && playerCamera != null && menuPage == 0)
+            {
+                Vector3 camP = playerCamera.transform.position;
+                float mx = fs * 4.5f;
+                float my = fs * 3.4f;
+                for (int i = 0; i < cascades.Count; i++)
+                {
+                    var c = cascades[i];
+                    if (!c.cascadeActive || c.resolved || c.prevented) continue;
+                    Vector3 sp = playerCamera.WorldToScreenPoint(c.MarkerPosition + Vector3.up * 2.2f);
+                    bool behind = sp.z <= 0.2f;
+                    float sx = sp.x;
+                    float sy = h - sp.y;
+                    if (behind) { sx = w - sx; sy = h * 0.55f; }
+                    if (!behind && sx > mx && sx < w - mx && sy > my && sy < h - my) continue;
+                    float cx = Mathf.Clamp(sx, mx, w - mx);
+                    float cy = Mathf.Clamp(sy, my, h - my);
+                    int distM = Mathf.RoundToInt(Vector3.Distance(camP, c.MarkerPosition));
+                    string label = c.id + " " + OrdiaT4Loc.Incident(c.id, c.title) + "  " + distM + "m";
+                    float tw = fs * (label.Length * 0.72f + 2.2f);
+                    Rect r = new Rect(cx - tw * 0.5f, cy - fs * 1.15f, tw, fs * 2.1f);
+                    GUI.color = new Color(0.55f, 0.06f, 0.04f, 0.88f);
+                    GUI.DrawTexture(r, Texture2D.whiteTexture);
+                    GUI.color = new Color(1f, 0.68f, 0.40f);
+                    GUI.Label(r, label, _nameTag);
+                    GUI.color = Color.white;
+                }
             }
 
             // debug mode badge

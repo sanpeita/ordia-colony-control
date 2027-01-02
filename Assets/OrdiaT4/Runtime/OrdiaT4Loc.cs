@@ -132,6 +132,15 @@ namespace Ordia.T4
             Add("e_retry", "PRESS R TO RETRY", "R でリトライ");
             Add("e_resume", "CLICK TO RESUME", "クリックで再開");
 
+            // ---- sectors / zones / standby ----
+            Add("sec_ingress", "INGRESS HALL", "入口ホール");
+            Add("sec_central", "CENTRAL HALL", "中央区画");
+            Add("sec_west", "CONTROL BLOCK", "制御ブロック");
+            Add("sec_east", "POWER BAY", "電力区画");
+            Add("sol_bay", "SOL STANDBY BAY", "SOL 待機ベイ");
+            Add("zone_nooxygen", "NO OXYGEN ZONE - KEEP OUT", "無酸素域 — 立入禁止");
+            Add("cascade_alert", "CASCADE ALERT // {0} {1}", "波及警報 // {0} {1}");
+
             // ---- settings ----
             Add("tab_settings", "[1] SETTINGS", "[1] 設定");
             Add("tab_inventory", "[2] INVENTORY", "[2] インベントリ");
