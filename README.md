@@ -135,6 +135,22 @@ v0.2 で「仮想マルチプレイ体験」仕様を反映：
 - WebGL ビルド再生成 PASS（`Logs/build-webgl-2027-01-02b.log`）：`ORDIA_T4_BUILD_WEBGL: PASS / sizeMB=59.6`（data 54.6MB / wasm 7.7MB / loader 119KB）。ブラウザ実機（`http.server 8143` + CDP、1280x800）：タイトル→Enter→SPAWN→W歩行でゲート通過、HUD の `エージェントロボ` に **SOL が常時表示（待機/担当なし）**、C3発症時に赤枠フラッシュ＋`波及警報 // C3 非常シャッター`、画面外波及の赤バッジ（`C3 非常シャッター 18m` 等）、無酸素域の紫ハスが局所表示されることを実機スクショで確認（`D:/ToolProjects/tmp/t4-webgl-2027-01-02/`）。旧ビルドは `Builds/WebGL_20270101_backup` に退避
 - 実機で見つけて直した点: 無酸素域の見た目シェルが押し戻し境界より外側（+0.25m）にあり、境界に立つと紫の膜が画面全体を覆った → シェル半径を `zoneRadius - 0.25`、アルファ 0.20→0.15 に下げて再ビルドで解消
 - 既知の挙動: シャッターが閉まっている間、SOL は D へ行けず EnRoute のままデッキ下付近で待機（`AgentMachine` の到着判定に高さ差 <1.5m を要求して「デッキ下で到着扱い」を防止）。プレイヤーが C3 をレンチで解決すれば通れる
+## 2027-01-03 改修（スロープの通路化・ゲート向き・コンソールエラー・当たり判定・小物10個）
+
+| 指摘 | 実装（実測値） |
+|---|---|
+| スロープの壁を高くして天井を設けて通路化 | `AddRampCorridor()`：RampL1 / RampL2 にスロープと同ピッチで回転した**側壁（厚0.4・地上まで伸ばす）＋天井スラブ（厚0.25）**、天井縁にアンバーライン、内部灯2灯。内幅3.8m・垂直クリアランス L1≒2.28m / L2≒2.34m（L1まぐさ5.15・L2まぐさ6.9に収まる）。旧0.9mカーブ（RampKerbL1/L2）は撤去。シャッターはトンネルに収まる**幅3.3m×高さ2.4m**（ハウジング y=5.25）に変更 |
+| ゲート的プロップの向きズレ | `sector_gate` の間口は yaw0 で Z 方向。**x=const 壁（V_W・V_E の3本）を yaw 0**、z=const 壁（H1 西ゲート）は yaw 90 へ修正（前版は3本が90°ずれて壁を突き抜けていた） |
+| 終了時コンソールエラー `isReadable is false` | `ModelImporter.isReadable = true` を全 FBX 36本へ適用（`OrdiaT4TripoImport.BatchMakeReadable` / `Logs/readable-2027-01-02.log`）＋`BuildWireMesh` は非Readable/例外で null 返し。さらに WebGL 実行時の `class 'CapsuleCollider' doesn't exist!`（`CreatePrimitive(Cylinder)` が実行時に CapsuleCollider を要求）を**円柱の自前メッシュ化**＋`Assets/link.xml`（Box/Sphere/Capsule/MeshCollider を preserve）で解消 → 新ビルドで **error系コンソールログ 0件** |
+| プロップに当たり判定 | `OrdiaT4StageBuilder.AddFitCollider()`（見た目 bounds → visual ローカルの AABB、XZ 0.88倍）を `AddEnvProp` 全件と起点インシデントモデルへ適用。**ゲートアーチ4本のみ collider 無し**（AABB だと開口が塞がり NavMesh が PathPartial になったため） |
+| 情景小物 +10個（区画の特色） | `AddSectorProps()`：INGRESS=`prop_locker`(-8.6,-20.6)/`stage_crates`(-14.2,-18.4)/`stage_console`(-18.4,-20.4)、CENTRAL=`prop_planter`(5.6,21.0)/`oxygen_tank`(-2.6,16.2)/`stage_pipes`(-3.0,20.2)、CONTROL(L2)=`prop_server_rack`×2(-17.0,-3.2/-6.6)、POWER=`prop_generator`×2(20.0,5.0/-7.0)。新規 Tripo 4点は H3.5→リトポ（`docs/tripo-evidence-2027-01-03.md`） |
+
+検証（実測）:
+- `BatchValidateAll` → `ORDIA_T4_VALIDATION: PASS`（`Logs/validate-2027-01-03.log`）
+- プレビュー18枚（`Logs/preview-layout-4.log` / `D:/ToolProjects/tmp/t4-layout-preview2/`・`3/`）：L2通路の入口と内部（側壁＋天井＋照明で完全閉鎖）、L1通路入口、V_Wアーチ整列、シャッターが通路を完全に塞ぐ、小物3区画が床上に接地、SOLパッドの円柱メッシュ正常
+- プレイモード自動検証（`Logs/playtest-2027-01-03b.log`）：**全10サイト PathComplete**（当たり判定追加後も）、C3強制発症→ `SHUTTER closed=True panelY=0.00 blocker=True`、SOL 45秒出動、FILLA/TERRA/LUNA 到着
+- WebGL 再ビルド PASS（`Logs/build-webgl-2027-01-03b.log`、sizeMB=65.8）。ブラウザ実機（`http.server 8145` + CDP、`D:/ToolProjects/tmp/t4-webgl-2027-01-03/`）：世界描画・HUD・C1警報を確認、**コンソールの error/exception ログ 0件**
+
 ## 検証コマンド（PowerShell）
 
 ```powershell

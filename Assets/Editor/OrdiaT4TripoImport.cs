@@ -50,6 +50,15 @@ namespace Ordia.T4.Editor
 
                     var imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
                     if (imp == null) throw new InvalidOperationException("ModelImporter not found: " + fbxPath);
+                    // ワイヤーフレーム生成（AgentWireGhost）が triangles を読むため Read/Write を ON にする。
+                    // プレイヤービルドでは非 Readable メッシュへの triangles アクセスが例外になる。
+                    if (!imp.isReadable)
+                    {
+                        imp.isReadable = true;
+                        imp.SaveAndReimport();
+                        AssetDatabase.Refresh();
+                        imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+                    }
                     bool extracted = ExtractTextures(imp, fbxPath, texFolderRel);
                     AssetDatabase.Refresh();
 
@@ -131,6 +140,35 @@ namespace Ordia.T4.Editor
             catch (Exception e)
             {
                 Debug.LogError("ORDIA_TRIPO_IMPORT: FAIL / " + e);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        /// <summary>既存 FBX 全部の Read/Write を ON に再インポートする（AgentWireGhost の triangles 読み用）。</summary>
+        [MenuItem("Ordia/T4/Tripo/Make All Readable")]
+        public static void BatchMakeReadable()
+        {
+            try
+            {
+                string[] files = Directory.GetFiles(GeneratedDir, "*.fbx");
+                foreach (string f in files)
+                {
+                    string p = f.Replace('\\', '/');
+                    var imp = AssetImporter.GetAtPath(p) as ModelImporter;
+                    if (imp == null) { Debug.LogWarning("ORDIA_TRIPO_READABLE: no importer " + p); continue; }
+                    if (!imp.isReadable)
+                    {
+                        imp.isReadable = true;
+                        imp.SaveAndReimport();
+                    }
+                    Debug.Log("ORDIA_TRIPO_READABLE: " + p + " readable=" + imp.isReadable);
+                }
+                AssetDatabase.SaveAssets();
+                Debug.Log("ORDIA_TRIPO_READABLE: PASS count=" + files.Length);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("ORDIA_TRIPO_READABLE: FAIL / " + e);
                 EditorApplication.Exit(1);
             }
         }

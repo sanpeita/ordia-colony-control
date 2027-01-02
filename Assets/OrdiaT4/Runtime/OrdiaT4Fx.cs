@@ -150,7 +150,17 @@ namespace Ordia.T4
         public static Mesh BuildWireMesh(Mesh src, int maxTriangles = 30000)
         {
             if (src == null) return null;
-            int[] tris = src.triangles;
+            int[] tris;
+            try
+            {
+                // 非 Readable のメッシュ（FBX 既定）はプレイヤービルドで例外になる → 呼び出し元で無視できるよう null を返す
+                if (!src.isReadable) return null;
+                tris = src.triangles;
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
             if (tris.Length == 0 || tris.Length / 3 > maxTriangles) return null;
             Vector3[] verts = src.vertices;
             HashSet<long> seen = new HashSet<long>();

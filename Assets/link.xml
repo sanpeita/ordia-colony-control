@@ -1,0 +1,9 @@
+<linker>
+  <!-- WebGL の managed stripping で物理コアの型が消えないようにする（CreatePrimitive が実行時に参照する） -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.BoxCollider" preserve="all" />
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
+    <type fullname="UnityEngine.MeshCollider" preserve="all" />
+  </assembly>
+</linker>

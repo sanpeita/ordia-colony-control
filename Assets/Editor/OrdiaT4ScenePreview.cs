@@ -43,7 +43,7 @@ namespace Ordia.T4.Editor
 
                 // ---- put the world into a representative mid-run state ----
                 var shutter = UnityEngine.Object.FindFirstObjectByType<ShutterDoor>();
-                if (shutter != null) shutter.Snap(true);
+                if (shutter != null) shutter.Snap(false);
                 Debug.Log("ORDIA_PREVIEW: shutter=" + (shutter != null ? "found" : "MISSING"));
 
                 // move one agent onto the L2 deck so the wire ghost can be demonstrated through the control block wall
@@ -89,7 +89,9 @@ namespace Ordia.T4.Editor
                 // 4) Central hall, ground, looking at the L2 control block across the partition (wire ghost demo)
                 Shot(cam, dir + "/04_wire_through_wall.png", new Vector3(-2.6f, 1.7f, -6.0f), new Vector3(-13.5f, 5.2f, -6.0f));
                 // 5) West sector: shutter lowered in the ramp approach
+                if (shutter != null) shutter.Snap(true);
                 Shot(cam, dir + "/05_shutter_lowered.png", new Vector3(-13f, 1.7f, 14.5f), new Vector3(-13f, 1.6f, 9.0f));
+                if (shutter != null) shutter.Snap(false);
                 // 6) Smoke test: hazard zone at C4
                 Shot(cam, dir + "/06_no_oxygen_zone.png", new Vector3(-4.2f, 1.7f, 8.0f), new Vector3(2f, 1.2f, 12f));
                 // 7) L1 interior room
@@ -100,6 +102,22 @@ namespace Ordia.T4.Editor
                 Shot(cam, dir + "/09_overview.png", new Vector3(4f, 26f, -30f), new Vector3(-2f, 0f, 2f));
                 // 10) ground-level view of the east sector gate
                 Shot(cam, dir + "/10_east_gate.png", new Vector3(6f, 1.7f, -7f), new Vector3(17f, 1.8f, -5.5f));
+                // 11) L2 ramp corridor mouth (from the west sector, shutter raised)
+                Shot(cam, dir + "/11_corridor_l2_mouth.png", new Vector3(-13f, 1.7f, 14.0f), new Vector3(-13f, 1.6f, 9.0f));
+                // 12) inside the L2 ramp corridor looking up
+                Shot(cam, dir + "/12_corridor_l2_inside.png", new Vector3(-13f, 1.9f, 8.4f), new Vector3(-13f, 4.2f, 1.0f));
+                // 13) L1 ramp corridor mouth
+                Shot(cam, dir + "/13_corridor_l1_mouth.png", new Vector3(6f, 1.7f, 0.2f), new Vector3(6f, 2.6f, 6.0f));
+                // 14) V_W gate arch (x=-7.5 wall → arch must span Z)
+                Shot(cam, dir + "/14_gate_vw.png", new Vector3(-4.6f, 1.7f, 14.75f), new Vector3(-7.5f, 1.5f, 14.75f));
+                // 15) H1 west gate arch (z=-11.5 wall → arch must span X)
+                Shot(cam, dir + "/15_gate_h1_west.png", new Vector3(-19.95f, 1.7f, -15.0f), new Vector3(-19.95f, 1.5f, -11.2f));
+                // 16) INGRESS props (locker / crates / console)
+                Shot(cam, dir + "/16_props_ingress.png", new Vector3(-10.5f, 1.7f, -15.8f), new Vector3(-13.2f, 1.0f, -19.6f));
+                // 17) POWER props (generators)
+                Shot(cam, dir + "/17_props_power.png", new Vector3(16.2f, 1.7f, 8.6f), new Vector3(20f, 1.0f, 5.0f));
+                // 18) CONTROL props (server racks on L2)
+                Shot(cam, dir + "/18_props_control.png", new Vector3(-13.4f, 6.2f, -4.9f), new Vector3(-17f, 5.2f, -4.9f));
 
                 Debug.Log("ORDIA_PREVIEW: PASS -> " + dir);
             }

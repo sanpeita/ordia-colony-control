@@ -285,11 +285,9 @@ namespace Ordia.T4
             AddPartition("L2Skirt_SE", new Vector3(-9.525f, 2.0f, 1.15f), new Vector3(3.05f, 4.0f, 0.3f));
             Quaternion rampRot1 = Quaternion.Euler(-28.8f, 0f, 0f);
             Quaternion rampRot2 = Quaternion.Euler(28.8f, 0f, 0f);
-            // ramp side kerbs (same pitch as the ramp)
-            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL1_W", new Vector3(4.1f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1, "Cover");
-            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL1_E", new Vector3(7.9f, 1.80f, 5.21f), new Vector3(0.28f, 0.9f, 6.0f), rampRot1, "Cover");
-            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL2_W", new Vector3(-14.9f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2, "Cover");
-            OrdiaT4StageBuilder.Cube(stageRoot, "RampKerbL2_E", new Vector3(-11.1f, 2.65f, 5.29f), new Vector3(0.28f, 0.9f, 9.6f), rampRot2, "Cover");
+            // ramps become walled, roofed corridors (tunnel). See AddRampCorridor().
+            AddRampCorridor("RampL1", new Vector3(6f, 1.27f, 5.5f), rampRot1, -2.20f, 4.08f, 2.00f, 3.92f);
+            AddRampCorridor("RampL2", new Vector3(-13f, 2.12f, 5f), rampRot2, -5.40f, 4.10f, 2.05f, 5.62f);
 
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover1", new Vector3(-4f, 0.75f, -4f), new Vector3(2f, 1.5f, 2f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "Cover2", new Vector3(17.8f, 0.75f, 2.2f), new Vector3(2.4f, 1.5f, 2.4f), Quaternion.identity, "Cover");
@@ -300,18 +298,21 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "GantryBox", new Vector3(-17f, 5.15f, -9.5f), new Vector3(1.4f, 1.5f, 1.4f), Quaternion.identity, "Cover");
             OrdiaT4StageBuilder.Cube(stageRoot, "L1Box", new Vector3(11f, 3.4f, 16f), new Vector3(1.4f, 1.2f, 1.4f), Quaternion.identity, "Cover");
 
-            // ---- Tripo sector gate arches on the side doors (decorative, no colliders) ----
-            AddEnvProp("sector_gate", new Vector3(-7.5f, 0f, 14.75f), 90f, 2.75f);
-            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, -6.25f), 90f, 2.75f);
-            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, 20.3f), 90f, 2.75f);
-            AddEnvProp("sector_gate", new Vector3(-19.95f, 0f, -11.5f), 90f, 2.75f);
+            // ---- Tripo sector gate arches on the side doors (door frames) ----
+            // 壁の向きに合わせる: x=const の壁（V_W / V_E）は間口が Z 方向 → yaw 0、z=const の壁（H1）は X 方向 → yaw 90
+            // アーチは開口を通る装飾なので当たり判定は付けない（境界ボックスだとゲートが丸ごと塞がる）
+            AddEnvProp("sector_gate", new Vector3(-7.5f, 0f, 14.75f), 0f, 2.75f, false);
+            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, -6.25f), 0f, 2.75f, false);
+            AddEnvProp("sector_gate", new Vector3(13.25f, 0f, 20.3f), 0f, 2.75f, false);
+            AddEnvProp("sector_gate", new Vector3(-19.95f, 0f, -11.5f), 90f, 2.75f, false);
 
             // ---- environment props (Day2 Tripo prefabs; greybox fallback when missing) ----
             AddEnvProps();
+            AddSectorProps();
 
             // ---- emergency shutter on the L2 ramp approach: lowers into the passage and blocks it ----
-            shutterDoor = ShutterDoor.Create(stageRoot, new Vector3(-13f, 0f, 9.2f), 3.9f, 3.0f);
-            AddEnvProp("shutter_housing", new Vector3(-13f, 6.45f, 9.2f), 90f, 0.85f);
+            shutterDoor = ShutterDoor.Create(stageRoot, new Vector3(-13f, 0f, 9.2f), 3.3f, 2.4f);
+            AddEnvProp("shutter_housing", new Vector3(-13f, 5.25f, 9.2f), 90f, 0.85f);
 
             // ---- SOL standby bay (always visible in the Ingress hall) ----
             AddSolBay();
@@ -447,7 +448,7 @@ namespace Ordia.T4
             AddEnvProp("greenhouse_dome", new Vector3(1.6f, 0f, 20.6f), 0f, 1.6f);
             AddEnvProp("oxygen_tank", new Vector3(5.2f, 0f, 9.6f), 90f, 0.9f);
 
-            // ---- stage structure (Tripo, decorative only / no colliders) ----
+            // ---- stage structure (Tripo prefabs; each gets a fitted BoxCollider) ----
             // support columns under PlatformL1 (top y=2.2)
             AddEnvProp("stage_pillar", new Vector3(2f, 0f, 10.5f), 0f, 2.45f);
             AddEnvProp("stage_pillar", new Vector3(10f, 0f, 10.5f), 90f, 2.45f);
@@ -469,6 +470,25 @@ namespace Ordia.T4
             AddEnvProp("stage_crates", new Vector3(10.8f, 0f, -14.4f), 15f, 1.5f);
             AddEnvProp("stage_crates", new Vector3(-16.6f, 0f, 15f), -25f, 1.5f);
             AddEnvProp("stage_crates", new Vector3(11.2f, 2.8f, 16.6f), 40f, 1.35f);
+        }
+
+        /// <summary>区画ごとの情景小物（+10個）。INGRESS=更衣/搬入、CENTRAL=生命維持・緑化、CONTROL=管制機器、POWER=発電機器。</summary>
+        private void AddSectorProps()
+        {
+            // INGRESS（入口ホール）: 乗員ロッカー・搬入クレート・受付端末
+            AddEnvProp("prop_locker", new Vector3(-8.6f, 0f, -20.6f), 0f, 1.9f);
+            AddEnvProp("stage_crates", new Vector3(-14.2f, 0f, -18.4f), 20f, 1.5f);
+            AddEnvProp("stage_console", new Vector3(-18.4f, 0f, -20.4f), 0f, 1.25f);
+            // CENTRAL（中央区画）: 水耕プランター・酸素タンク・配管
+            AddEnvProp("prop_planter", new Vector3(5.6f, 0f, 21.0f), 0f, 0.9f);
+            AddEnvProp("oxygen_tank", new Vector3(-2.6f, 0f, 16.2f), 40f, 0.9f);
+            AddEnvProp("stage_pipes", new Vector3(-3.0f, 0f, 20.2f), 0f, 2.4f);
+            // CONTROL（制御ブロック L2）: サーバーラック2台
+            AddEnvProp("prop_server_rack", new Vector3(-17.0f, 4.4f, -3.2f), 90f, 1.9f);
+            AddEnvProp("prop_server_rack", new Vector3(-17.0f, 4.4f, -6.6f), 90f, 1.9f);
+            // POWER（電力区画）: 発電機2基
+            AddEnvProp("prop_generator", new Vector3(20.0f, 0f, 5.0f), 90f, 1.6f);
+            AddEnvProp("prop_generator", new Vector3(20.0f, 0f, -7.0f), 90f, 1.6f);
         }
 
         private void AddPartition(string name, Vector3 pos, Vector3 size)
@@ -513,10 +533,49 @@ namespace Ordia.T4
             if (go != null) go.transform.SetParent(stageRoot, true);
         }
 
-        private void AddEnvProp(string key, Vector3 pos, float yaw, float height)
+        private void AddEnvProp(string key, Vector3 pos, float yaw, float height, bool collide = true)
         {
             GameObject go = OrdiaT4StageBuilder.EnvVisual(key, pos, yaw, height);
             go.transform.SetParent(stageRoot, true);
+            if (collide) OrdiaT4StageBuilder.AddFitCollider(go);
+        }
+
+        /// <summary>
+        /// ランプを片面壁＋天井付きの通路（トンネル）にする。frame のローカル座標（ランプ中心・スロープ回転）で
+        /// 側壁と天井を置くので、勾配に沿って平行に伸びる。wallDepth は壁の下端を床上から伸ばす量（埋まる分を含む）。
+        /// </summary>
+        private void AddRampCorridor(string tag, Vector3 rampCenter, Quaternion rampRot, float zMin, float zMax, float roofClearance, float wallDepth)
+        {
+            Transform frame = new GameObject(tag + "_Corridor").transform;
+            frame.SetParent(stageRoot, false);
+            frame.position = rampCenter;
+            frame.rotation = rampRot;
+            float len = zMax - zMin;
+            float zc = (zMin + zMax) * 0.5f;
+            float roofBottom = 0.15f + roofClearance;   // ランプ表面(ローカル y=0.15)から天井裏面まで
+            float roofThick = 0.25f;
+            float wallTop = roofBottom + roofThick;
+            float wallH = wallTop + wallDepth;
+            float wallCenter = (wallTop - wallDepth) * 0.5f;
+            OrdiaT4StageBuilder.Cube(frame, tag + "_CorWallW", new Vector3(-2.1f, wallCenter, zc), new Vector3(0.4f, wallH, len), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(frame, tag + "_CorWallE", new Vector3(2.1f, wallCenter, zc), new Vector3(0.4f, wallH, len), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(frame, tag + "_CorRoof", new Vector3(0f, roofBottom + roofThick * 0.5f, zc), new Vector3(4.7f, roofThick, len), Quaternion.identity, "Platform");
+            // 天井の縁にアンバーのライン（通路の入口が読めるように）
+            OrdiaT4StageBuilder.Cube(frame, tag + "_CorTrimW", new Vector3(-2.33f, roofBottom - 0.03f, zc), new Vector3(0.05f, 0.09f, len), Quaternion.identity, "AccentAmber");
+            OrdiaT4StageBuilder.Cube(frame, tag + "_CorTrimE", new Vector3(2.33f, roofBottom - 0.03f, zc), new Vector3(0.05f, 0.09f, len), Quaternion.identity, "AccentAmber");
+            // 内部灯（天井裏に2灯）
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject l = new GameObject(tag + "_CorLight" + i);
+                l.transform.SetParent(frame, false);
+                l.transform.localPosition = new Vector3(0f, roofBottom - 0.18f, zMin + len * (0.27f + 0.46f * i));
+                var li = l.AddComponent<Light>();
+                li.type = LightType.Point;
+                li.color = new Color(1f, 0.93f, 0.82f);
+                li.range = 6.5f;
+                li.intensity = 1.15f;
+                li.shadows = LightShadows.None;
+            }
         }
 
         private AgentMachine CreateAgent(string agentName, string cap, float moveSpeed, float rate, bool temporary, Vector3 dock, string visualKey, string accentMat, float visualYaw = 0f)
@@ -548,6 +607,7 @@ namespace Ordia.T4
                 if (model != null && model.GetComponentInChildren<Renderer>() != null)
                 {
                     model.transform.SetParent(stageRoot, true);
+                    OrdiaT4StageBuilder.AddFitCollider(model);
                     beaconY = modelHeight + 0.35f;
                 }
                 else

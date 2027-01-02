@@ -74,15 +74,61 @@ namespace Ordia.T4
             return go;
         }
 
+        private static Mesh cylinderMesh;
+
+        /// <summary>CreatePrimitive(Cylinder) は実行時に CapsuleCollider を要求し、ストリップされた WebGL ビルドで
+        /// "class 'CapsuleCollider' doesn't exist" を出す。自前メッシュの円柱（半径0.5・高さ2・Y中央0）を使う。</summary>
+        public static Mesh CylinderMesh()
+        {
+            if (cylinderMesh != null) return cylinderMesh;
+            const int seg = 24;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = (i / (float)seg) * Mathf.PI * 2f;
+                float x = Mathf.Cos(a) * 0.5f;
+                float z = Mathf.Sin(a) * 0.5f;
+                verts.Add(new Vector3(x, -1f, z));
+                verts.Add(new Vector3(x, 1f, z));
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int b = i * 2;
+                // side
+                tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
+                tris.Add(b + 2); tris.Add(b + 1); tris.Add(b + 3);
+            }
+            // caps
+            int bottomCenter = verts.Count;
+            verts.Add(new Vector3(0f, -1f, 0f));
+            int topCenter = verts.Count;
+            verts.Add(new Vector3(0f, 1f, 0f));
+            for (int i = 0; i < seg; i++)
+            {
+                int b = i * 2;
+                int nb = ((i + 1) % seg) * 2;
+                tris.Add(bottomCenter); tris.Add(nb); tris.Add(b);        // bottom (CW from below)
+                tris.Add(topCenter); tris.Add(b + 1); tris.Add(nb + 1); // top
+            }
+            cylinderMesh = new Mesh();
+            cylinderMesh.name = "OrdiaCylinder";
+            cylinderMesh.SetVertices(verts);
+            cylinderMesh.SetTriangles(tris, 0);
+            cylinderMesh.RecalculateNormals();
+            cylinderMesh.RecalculateBounds();
+            return cylinderMesh;
+        }
+
         public static GameObject Cylinder(Transform parent, string name, Vector3 pos, Vector3 scale, string matName)
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = name;
+            GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             go.transform.localScale = scale;
-            Object.Destroy(go.GetComponent<Collider>());
-            var renderer = go.GetComponent<MeshRenderer>();
+            go.transform.localRotation = Quaternion.identity;
+            go.AddComponent<MeshFilter>().sharedMesh = CylinderMesh();
+            var renderer = go.AddComponent<MeshRenderer>();
             if (renderer != null) renderer.sharedMaterial = Mat(matName);
             return go;
         }
@@ -201,6 +247,44 @@ namespace Ordia.T4
             for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
             inst.transform.position += new Vector3(pos.x - b.center.x, pos.y - b.min.y, pos.z - b.center.z);
             return inst;
+        }
+
+        /// <summary>プロップに当たり判定（BoxCollider）を付ける。見た目の bounds を visual のローカルに落とし、XZ を少し絞る。</summary>
+        public static BoxCollider AddFitCollider(GameObject visual, float shrinkXZ = 0.88f, float heightScale = 1f)
+        {
+            if (visual == null) return null;
+            var renderers = visual.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return null;
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            Transform t = visual.transform;
+            Vector3 min = Vector3.one * float.MaxValue;
+            Vector3 max = Vector3.one * float.MinValue;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = b.center + new Vector3(
+                    (i & 1) == 0 ? -b.extents.x : b.extents.x,
+                    (i & 2) == 0 ? -b.extents.y : b.extents.y,
+                    (i & 4) == 0 ? -b.extents.z : b.extents.z);
+                Vector3 l = t.InverseTransformPoint(c);
+                min = Vector3.Min(min, l);
+                max = Vector3.Max(max, l);
+            }
+            Vector3 center = (min + max) * 0.5f;
+            Vector3 size = max - min;
+            size.x *= shrinkXZ;
+            size.z *= shrinkXZ;
+            size.y *= heightScale;
+            if (size.x < 0.05f || size.y < 0.05f || size.z < 0.05f) return null;
+            GameObject colGo = new GameObject("Collider");
+            colGo.transform.SetParent(t, false);
+            colGo.transform.localPosition = Vector3.zero;
+            colGo.transform.localRotation = Quaternion.identity;
+            colGo.transform.localScale = Vector3.one;
+            var bc = colGo.AddComponent<BoxCollider>();
+            bc.center = center;
+            bc.size = size;
+            return bc;
         }
 
         public static GameObject FitHeight(GameObject inst, float targetHeight)
