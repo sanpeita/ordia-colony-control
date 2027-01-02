@@ -151,6 +151,23 @@ v0.2 で「仮想マルチプレイ体験」仕様を反映：
 - プレイモード自動検証（`Logs/playtest-2027-01-03b.log`）：**全10サイト PathComplete**（当たり判定追加後も）、C3強制発症→ `SHUTTER closed=True panelY=0.00 blocker=True`、SOL 45秒出動、FILLA/TERRA/LUNA 到着
 - WebGL 再ビルド PASS（`Logs/build-webgl-2027-01-03b.log`、sizeMB=65.8）。ブラウザ実機（`http.server 8145` + CDP、`D:/ToolProjects/tmp/t4-webgl-2027-01-03/`）：世界描画・HUD・C1警報を確認、**コンソールの error/exception ログ 0件**
 
+## 2027-01-04 改修（無酸素侵入バグ・壁装飾・司令室・ルームランナー・小物+20・天井化）
+
+| 指摘 | 実装（実測値） |
+|---|---|
+| 無酸素発生時に入れてしまう | 原因：ゾーン効果のLOS判定が**プロップの当たり判定**まで遮蔽扱いにしていた（前回コライダー追加の副作用で、柱・タンクの陰で押し戻しがスキップ）。`IsSightBlocker()` を追加し、遮るのは Stage 直下の壁・構造物（Wall/H1_/VW_/VE_/L1Room/L2Room/L1Skirt/L2Skirt/RampL*_Cor/PlatformL*）だけに限定。プレイ検証：C4中心 (2,0.1,12) へテレポート→次チェックで (2.00,0.10,7.10) distXZ=4.90 **pushedOut=True** |
+| 壁の情景装飾 | `AddWallDecor()`：外周4面に配管2本（自前円柱メッシュ）＋巾木＋壁パネル7枚/面＋導管＋上部ハイライト発光ストリップ(y=8.15)。H1/V_W/V_E に巾木・パネル、ゲート/ドア上にアンバーのライン灯（`AddGlowBar`） |
+| スタート地点を司令室に | `AddCommandRoom()`：司令卓 `prop_command_table`×2、`workstation`、ケーブルリール、壁モニタ `prop_wall_screen` 計6枚（メインゲート上1・H1南面4（z=-11.88）・南壁大型1）。区画名を `COMMAND ROOM / 司令室` に変更 |
+| ルームランナー | `prop_treadmill` (4.4,0,-18.3)。踏んでいる間（±1.25×±1.6・y±0.8）**CP充填 ×3**（`ComputeRegenMulOnTreadmill=3`）。HUD `ENERGY RUNNER - CP FILL x3`、ワールドタグ `ENERGY RUNNER` |
+| 情景プロップ +20個 | `AddWorldProps()`：INGRESS3 / WEST3 / CONTROL(L2)2 / POWER4 / CENTRAL地上4 / CENTRAL(L1)2 / CENTRAL北1 / WEST北1（cable_spool・crates・comm_antenna・pipes・console で構成）。新規 Tripo 4点は H3.5→リトポ（`docs/tripo-evidence-2027-01-04.md`） |
+| skybox廃止＋天井 | `RenderSettings.skybox=null`・カメラ SolidColor。`AddCeiling()`：外壁頂部 y=10.5 に密閉デッキ(46.6角)＋パネル4＋リブ7(X,6.6間隔)＋梁5(Z,8.8間隔)＋天井発光ストリップ4＋点光源4(range32)。fog 22→72m、ambient 0.30/0.36/0.46 |
+
+検証（実測）:
+- `BatchValidateAll` PASS（`Logs/validate-2027-01-04.log`）
+- プレビュー22枚（`D:/ToolProjects/tmp/t4-layout-preview4/`）：天井は完全密閉（空なし・リブ/梁/発光ストリップ）、ランナーが正縮尺で床上に接地、司令卓・壁モニタ配置確認
+- プレイ検証（`Logs/playtest-2027-01-04a.log`）：**全10サイト PathComplete**、C4押し戻し pushedOut=True、`SHUTTER closed=True panelY=0.00 blocker=True`、SOL 45秒出動
+- WebGL 再ビルド PASS（`Logs/build-webgl-2027-01-04c.log`、sizeMB=71.4）。ブラウザ実機（`http.server 8147` + CDP、`D:/ToolProjects/tmp/t4-webgl-2027-01-04/`）：天井・壁装飾・HUD表示、**コンソール error/exception 0件**
+
 ## 検証コマンド（PowerShell）
 
 ```powershell

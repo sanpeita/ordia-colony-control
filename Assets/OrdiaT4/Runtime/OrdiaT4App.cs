@@ -16,6 +16,7 @@ namespace Ordia.T4
 
         public const float SessionSeconds = 150f;
         public const float TempActivateAt = 45f;
+        public const float ComputeRegenMulOnTreadmill = 3f;
         public const float TempLifeSeconds = 60f;
         public const float SupportRadius = 5.0f;
         public const float UseRadius = 4.5f;
@@ -64,6 +65,9 @@ namespace Ordia.T4
         private ShutterDoor shutterDoor;
         private Transform stageRoot;
         private Vector3 solBayPos;
+        private Vector3 treadmillCenter = new Vector3(999f, 0f, 999f);
+        private Vector3 treadmillHalfExtents = new Vector3(1f, 1f, 1f);
+        private bool onTreadmill;
         private float cascadeAlertUntil;
         private string cascadeAlertText = "";
         private Material lineGreen;
@@ -209,14 +213,15 @@ namespace Ordia.T4
             lineRed = Resources.Load<Material>("Materials/LineRed");
 
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.36f, 0.42f, 0.52f, 1f);
+            RenderSettings.ambientLight = new Color(0.30f, 0.36f, 0.46f, 1f);
             RenderSettings.fog = true;
-            RenderSettings.fogColor = new Color(0.05f, 0.07f, 0.10f, 1f);
+            RenderSettings.fogColor = new Color(0.045f, 0.06f, 0.085f, 1f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 28f;
-            RenderSettings.fogEndDistance = 90f;
-            Material sky = Resources.Load<Material>("Sky/ColonySkybox");
-            if (sky != null) RenderSettings.skybox = sky;
+            RenderSettings.fogStartDistance = 22f;
+            RenderSettings.fogEndDistance = 72f;
+            // スカイボックスは廃止: 天井で閉じた閉域空間にする
+            RenderSettings.skybox = null;
+            RenderSettings.sun = null;
 
             stageRoot = new GameObject("Stage").transform;
 
@@ -232,6 +237,8 @@ namespace Ordia.T4
             OrdiaT4StageBuilder.Cube(stageRoot, "TrimSouth", new Vector3(0f, 6.05f, -21.88f), new Vector3(46f, 0.3f, 0.24f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "TrimEast", new Vector3(21.88f, 6.05f, 0f), new Vector3(0.24f, 0.3f, 46f), Quaternion.identity, "Platform");
             OrdiaT4StageBuilder.Cube(stageRoot, "TrimWest", new Vector3(-21.88f, 6.05f, 0f), new Vector3(0.24f, 0.3f, 46f), Quaternion.identity, "Platform");
+            // ---- ceiling (replaces skybox) ----
+            AddCeiling();
 
             // ---- sector partitions: 5.5 m walls, 2.8 m gate openings ----
             // H1 (z = -11.5): Ingress (south) | north sectors. Gates: west x -21.5..-18.4 / main x -4..4 / east x 15..19.5
@@ -309,6 +316,9 @@ namespace Ordia.T4
             // ---- environment props (Day2 Tripo prefabs; greybox fallback when missing) ----
             AddEnvProps();
             AddSectorProps();
+            AddWallDecor();
+            AddCommandRoom();
+            AddWorldProps();
 
             // ---- emergency shutter on the L2 ramp approach: lowers into the passage and blocks it ----
             shutterDoor = ShutterDoor.Create(stageRoot, new Vector3(-13f, 0f, 9.2f), 3.3f, 2.4f);
@@ -340,6 +350,8 @@ namespace Ordia.T4
             cam.fieldOfView = 72f;
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 300f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.02f, 0.028f, 0.04f, 1f);
             camGo.tag = "MainCamera";
             camGo.AddComponent<AudioListener>();
             playerCamera = cam;
@@ -489,6 +501,190 @@ namespace Ordia.T4
             // POWER（電力区画）: 発電機2基
             AddEnvProp("prop_generator", new Vector3(20.0f, 0f, 5.0f), 90f, 1.6f);
             AddEnvProp("prop_generator", new Vector3(20.0f, 0f, -7.0f), 90f, 1.6f);
+        }
+
+        /// <summary>天井（スカイボックス廃止の代わり）。外壁頂部 10.5m に密閉デッキ、リブ・梁・発光ストリップ・点灯。</summary>
+        private void AddCeiling()
+        {
+            const float CY = 10.5f;
+            OrdiaT4StageBuilder.Cube(stageRoot, "CeilingDeck", new Vector3(0f, CY + 0.3f, 0f), new Vector3(46.6f, 0.6f, 46.6f), Quaternion.identity, "Wall");
+            for (int ix = 0; ix < 2; ix++)
+                for (int iz = 0; iz < 2; iz++)
+                    OrdiaT4StageBuilder.Cube(stageRoot, "CeilPanel",
+                        new Vector3(ix == 0 ? -11.2f : 11.2f, CY + 0.02f, iz == 0 ? -11.2f : 11.2f),
+                        new Vector3(21.0f, 0.06f, 21.0f), Quaternion.identity, "Platform");
+            for (int i = -3; i <= 3; i++)
+                OrdiaT4StageBuilder.Cube(stageRoot, "CeilRib", new Vector3(0f, CY - 0.22f, i * 6.6f), new Vector3(45.4f, 0.5f, 0.42f), Quaternion.identity, "Cover");
+            for (int i = -2; i <= 2; i++)
+                OrdiaT4StageBuilder.Cube(stageRoot, "CeilBeam", new Vector3(i * 8.8f, CY - 0.12f, 0f), new Vector3(0.4f, 0.36f, 45.4f), Quaternion.identity, "Cover");
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -13.2f + i * 8.8f;
+                AddGlowBar("CeilLightStrip" + i, new Vector3(x, CY - 0.46f, 0f), new Vector3(0.5f, 0.06f, 42f), new Color(0.62f, 0.86f, 1f), 1.5f);
+            }
+            for (int ix = -1; ix <= 1; ix += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    GameObject l = new GameObject("CeilLight");
+                    l.transform.SetParent(stageRoot, false);
+                    l.transform.localPosition = new Vector3(ix * 11f, CY - 0.9f, iz * 11f);
+                    var li = l.AddComponent<Light>();
+                    li.type = LightType.Point;
+                    li.color = new Color(0.72f, 0.84f, 1f);
+                    li.range = 32f;
+                    li.intensity = 0.9f;
+                    li.shadows = LightShadows.None;
+                }
+        }
+
+        /// <summary>加算発光の棒（壁のライン照明・天井ストリップ）。</summary>
+        private void AddGlowBar(string name, Vector3 pos, Vector3 size, Color color, float intensity = 1.4f)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(stageRoot, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = size;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = OrdiaT4Fx.Glow(color, intensity);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        /// <summary>壁沿いの配管（自前円柱メッシュを横倒しにして置く）。</summary>
+        private void AddPipeRun(string name, Vector3 pos, float length, bool alongX, string mat)
+        {
+            GameObject go = OrdiaT4StageBuilder.Cylinder(stageRoot, name, pos, new Vector3(0.26f, length * 0.5f, 0.26f), mat);
+            go.transform.localRotation = alongX ? Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(90f, 0f, 0f);
+        }
+
+        /// <summary>壁の情景装飾：外周壁の配管・パネル・導管・ハイライト、区画壁の巾木とゲートのライン灯。</summary>
+        private void AddWallDecor()
+        {
+            const float In = 21.86f;
+            // N/S 壁（X 方向）
+            for (int s = 0; s < 2; s++)
+            {
+                float zs = s == 0 ? In : -In;
+                float sgn = s == 0 ? -1f : 1f;
+                AddPipeRun("WallPipeA_NS" + s, new Vector3(0f, 2.35f, zs + sgn * 0.16f), 43.6f, true, "Cover");
+                AddPipeRun("WallPipeB_NS" + s, new Vector3(0f, 2.62f, zs + sgn * 0.16f), 43.6f, true, "Platform");
+                OrdiaT4StageBuilder.Cube(stageRoot, "WallBase_NS" + s, new Vector3(0f, 0.35f, zs + sgn * 0.05f), new Vector3(43.6f, 0.7f, 0.12f), Quaternion.identity, "Cover");
+                for (int i = -3; i <= 3; i++)
+                {
+                    float x = i * 6.2f;
+                    OrdiaT4StageBuilder.Cube(stageRoot, "WallPanel_NS" + s, new Vector3(x, 5.1f, zs + sgn * 0.06f), new Vector3(4.6f, 2.6f, 0.12f), Quaternion.identity, "Platform");
+                    OrdiaT4StageBuilder.Cube(stageRoot, "WallConduit_NS" + s, new Vector3(x + 3.1f, 5.2f, zs + sgn * 0.16f), new Vector3(0.22f, 7.4f, 0.22f), Quaternion.identity, "Cover");
+                }
+                AddGlowBar("WallLight_NS" + s, new Vector3(0f, 8.15f, zs + sgn * 0.1f), new Vector3(43f, 0.12f, 0.06f), new Color(0.55f, 0.85f, 1f), 1.3f);
+            }
+            // E/W 壁（Z 方向）
+            for (int s = 0; s < 2; s++)
+            {
+                float xs = s == 0 ? In : -In;
+                float sgn = s == 0 ? -1f : 1f;
+                AddPipeRun("WallPipeA_EW" + s, new Vector3(xs + sgn * 0.16f, 2.35f, 0f), 43.6f, false, "Cover");
+                AddPipeRun("WallPipeB_EW" + s, new Vector3(xs + sgn * 0.16f, 2.62f, 0f), 43.6f, false, "Platform");
+                OrdiaT4StageBuilder.Cube(stageRoot, "WallBase_EW" + s, new Vector3(xs + sgn * 0.05f, 0.35f, 0f), new Vector3(0.12f, 0.7f, 43.6f), Quaternion.identity, "Cover");
+                for (int i = -3; i <= 3; i++)
+                {
+                    float z = i * 6.2f;
+                    OrdiaT4StageBuilder.Cube(stageRoot, "WallPanel_EW" + s, new Vector3(xs + sgn * 0.06f, 5.1f, z), new Vector3(0.12f, 2.6f, 4.6f), Quaternion.identity, "Platform");
+                    OrdiaT4StageBuilder.Cube(stageRoot, "WallConduit_EW" + s, new Vector3(xs + sgn * 0.16f, 5.2f, z + 3.1f), new Vector3(0.22f, 7.4f, 0.22f), Quaternion.identity, "Cover");
+                }
+                AddGlowBar("WallLight_EW" + s, new Vector3(xs + sgn * 0.1f, 8.15f, 0f), new Vector3(0.06f, 0.12f, 43f), new Color(0.55f, 0.85f, 1f), 1.3f);
+            }
+            // 区画壁 H1（z=-11.5）: 巾木 + ゲート上部のライン灯 + ゲート脇のジャム灯
+            float[] h1SegX = { -11.2f, 9.5f, -21.75f, 20.75f };
+            float[] h1SegW = { 14.4f, 11.0f, 0.5f, 2.5f };
+            for (int i = 0; i < h1SegX.Length; i++)
+            {
+                OrdiaT4StageBuilder.Cube(stageRoot, "H1Base" + i, new Vector3(h1SegX[i], 0.35f, -11.73f), new Vector3(h1SegW[i], 0.7f, 0.08f), Quaternion.identity, "Cover");
+                OrdiaT4StageBuilder.Cube(stageRoot, "H1BaseN" + i, new Vector3(h1SegX[i], 0.35f, -11.27f), new Vector3(h1SegW[i], 0.7f, 0.08f), Quaternion.identity, "Cover");
+            }
+            AddGlowBar("GateLightMain", new Vector3(0f, 2.95f, -11.73f), new Vector3(7.6f, 0.1f, 0.06f), new Color(1f, 0.8f, 0.35f), 1.6f);
+            AddGlowBar("GateLightW", new Vector3(-19.95f, 2.95f, -11.73f), new Vector3(2.9f, 0.1f, 0.06f), new Color(1f, 0.8f, 0.35f), 1.6f);
+            AddGlowBar("GateLightE", new Vector3(17.25f, 2.95f, -11.73f), new Vector3(4.2f, 0.1f, 0.06f), new Color(1f, 0.8f, 0.35f), 1.6f);
+            // 区画壁 V_W（x=-7.5）: 中央側フェースのパネル + 巾木
+            OrdiaT4StageBuilder.Cube(stageRoot, "VWPanelA", new Vector3(-7.24f, 3.3f, 3.2f), new Vector3(0.1f, 2.2f, 6.4f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "VWPanelB", new Vector3(-7.24f, 3.3f, -4.8f), new Vector3(0.1f, 2.2f, 6.4f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "VWPanelC", new Vector3(-7.24f, 3.3f, 18.6f), new Vector3(0.1f, 2.2f, 4.4f), Quaternion.identity, "Platform");
+            AddGlowBar("VWDoorLight", new Vector3(-7.48f, 2.95f, 14.75f), new Vector3(0.06f, 0.1f, 3.3f), new Color(1f, 0.8f, 0.35f), 1.6f);
+            // 区画壁 V_E（x=13.25）: 中央側フェースのパネル + ドア灯
+            OrdiaT4StageBuilder.Cube(stageRoot, "VEPanelA", new Vector3(12.99f, 3.3f, 1.8f), new Vector3(0.1f, 2.2f, 6.0f), Quaternion.identity, "Platform");
+            OrdiaT4StageBuilder.Cube(stageRoot, "VEPanelB", new Vector3(12.99f, 3.3f, 12.4f), new Vector3(0.1f, 2.2f, 6.0f), Quaternion.identity, "Platform");
+            AddGlowBar("VEDoorLightS", new Vector3(13.0f, 2.95f, -6.25f), new Vector3(0.06f, 0.1f, 3.3f), new Color(1f, 0.8f, 0.35f), 1.6f);
+            AddGlowBar("VEDoorLightN", new Vector3(13.0f, 2.95f, 20.3f), new Vector3(0.06f, 0.1f, 3.2f), new Color(1f, 0.8f, 0.35f), 1.6f);
+        }
+
+        /// <summary>司令室（入口ホール）の追加プロップ：司令卓・壁モニタ・ルームランナー。</summary>
+        private void AddCommandRoom()
+        {
+            // 司令卓2台（スポーン地点の後方、正面は部屋を見据える）
+            AddEnvProp("prop_command_table", new Vector3(-2.4f, 0f, -19.6f), 0f, 1.05f);
+            AddEnvProp("prop_command_table", new Vector3(2.4f, 0f, -19.6f), 0f, 1.05f);
+            AddEnvProp("workstation", new Vector3(5.6f, 0f, -21.0f), 0f, 1.15f);
+            AddEnvProp("prop_cable_spool", new Vector3(-11.6f, 0f, -20.8f), 10f, 1.0f);
+            // H1 区画壁（南面）に壁モニタ（開始時の正面＝メインゲート上に1枚＋左右4枚）
+            AddEnvProp("prop_wall_screen", new Vector3(0f, 3.15f, -11.88f), 180f, 1.8f, false);
+            AddEnvProp("prop_wall_screen", new Vector3(-14.6f, 2.95f, -11.88f), 180f, 1.5f, false);
+            AddEnvProp("prop_wall_screen", new Vector3(-8.4f, 2.95f, -11.88f), 180f, 1.5f, false);
+            AddEnvProp("prop_wall_screen", new Vector3(8.6f, 2.95f, -11.88f), 180f, 1.5f, false);
+            AddEnvProp("prop_wall_screen", new Vector3(14.6f, 2.95f, -11.88f), 180f, 1.5f, false);
+            // 南壁の大型モニタ（背後の壁）
+            AddEnvProp("prop_wall_screen", new Vector3(0f, 3.0f, -21.84f), 0f, 2.2f, false);
+            // ルームランナー（当たり判定なし・踏んでいるかを判定）
+            treadmillCenter = new Vector3(4.4f, 0f, -18.3f);
+            treadmillHalfExtents = new Vector3(1.25f, 1.6f, 0.5f);
+            AddEnvProp("prop_treadmill", treadmillCenter, 90f, 0.85f, false);
+            AddGroundProp("fx_scorch_b", new Vector3(4.4f, 0.03f, -16.4f), 0f, 1.6f);
+        }
+
+        /// <summary>世界観の情景プロップ +20個（区画ごとに配置）。</summary>
+        private void AddWorldProps()
+        {
+            // INGRESS（司令室）外周
+            AddEnvProp("prop_cable_spool", new Vector3(-20.6f, 0f, -19.4f), 20f, 1.0f);
+            AddEnvProp("stage_crates", new Vector3(-19.2f, 0f, -13.4f), 30f, 1.5f);
+            AddEnvProp("comm_antenna", new Vector3(-20.4f, 0f, -17.0f), 0f, 1.8f);
+            // WEST（制御ブロック・地上）
+            AddEnvProp("stage_crates", new Vector3(-20.9f, 0f, 10.6f), 30f, 1.5f);
+            AddEnvProp("stage_pipes", new Vector3(-19.6f, 0f, 18.8f), 90f, 2.4f);
+            AddEnvProp("stage_console", new Vector3(-10.2f, 0f, 19.2f), 0f, 1.25f);
+            // CONTROL（L2 室内）
+            AddEnvProp("prop_cable_spool", new Vector3(-16.2f, 4.4f, -0.4f), 0f, 1.0f);
+            AddEnvProp("comm_antenna", new Vector3(-9.8f, 4.4f, -2.6f), 20f, 1.8f);
+            // POWER
+            AddEnvProp("prop_cable_spool", new Vector3(18.8f, 0f, 13.0f), 30f, 1.0f);
+            AddEnvProp("stage_crates", new Vector3(20.2f, 0f, -1.9f), 25f, 1.5f);
+            AddEnvProp("comm_antenna", new Vector3(15.0f, 0f, -9.6f), 10f, 1.8f);
+            AddEnvProp("stage_pipes", new Vector3(18.0f, 0f, 16.4f), 0f, 2.4f);
+            // CENTRAL（地上）
+            AddEnvProp("stage_pipes", new Vector3(11.4f, 0f, 6.2f), 90f, 2.4f);
+            AddEnvProp("prop_cable_spool", new Vector3(-4.8f, 0f, 6.4f), 40f, 1.0f);
+            AddEnvProp("stage_crates", new Vector3(-4.9f, 0f, 18.8f), 10f, 1.5f);
+            AddEnvProp("comm_antenna", new Vector3(12.2f, 0f, 4.2f), 0f, 1.8f);
+            // CENTRAL（L1 室内）
+            AddEnvProp("stage_pipes", new Vector3(1.4f, 2.8f, 10.8f), 90f, 2.4f);
+            AddEnvProp("prop_cable_spool", new Vector3(10.6f, 2.8f, 10.2f), 20f, 1.0f);
+            // CENTRAL 北
+            AddEnvProp("stage_crates", new Vector3(8.2f, 0f, 21.0f), -15f, 1.5f);
+            // WEST 北
+            AddEnvProp("stage_console", new Vector3(-16.4f, 0f, 20.4f), 0f, 1.25f);
+        }
+
+        /// <summary>ゾーン効果を遮るのは壁・構造物（Stage 直下の構造キューブ）だけ。プロップの当たり判定では遮らない。</summary>
+        private bool IsSightBlocker(Collider col)
+        {
+            if (col == null) return false;
+            Transform t = col.transform;
+            if (t.parent != stageRoot) return false;
+            string n = t.name;
+            return n.StartsWith("Wall") || n.StartsWith("H1_") || n.StartsWith("VW_") || n.StartsWith("VE_")
+                || n.StartsWith("L1Room") || n.StartsWith("L2Room") || n.StartsWith("L1Skirt") || n.StartsWith("L2Skirt")
+                || n.StartsWith("RampL1_Cor") || n.StartsWith("RampL2_Cor") || n.StartsWith("PlatformL");
         }
 
         private void AddPartition(string name, Vector3 pos, Vector3 size)
@@ -1034,8 +1230,14 @@ namespace Ordia.T4
                     systemLockActive = true;
             }
 
-            // 演算余力の回復（システムロック中は半減）
-            compute = Mathf.Min(ComputeMax, compute + ComputeRegenPerSecond * dt * (systemLockActive ? 0.5f : 1f));
+            // ---- energy runner（ルームランナー）: 乗っている間は演算余力の充填が倍率アップ ----
+            Vector3 tp = player.transform.position;
+            onTreadmill = Mathf.Abs(tp.x - treadmillCenter.x) <= treadmillHalfExtents.x
+                && Mathf.Abs(tp.z - treadmillCenter.z) <= treadmillHalfExtents.z
+                && Mathf.Abs(tp.y - treadmillCenter.y) <= 0.8f;
+
+            // 演算余力の回復（システムロック中は半減、ランナー乗車中はブースト）
+            compute = Mathf.Min(ComputeMax, compute + ComputeRegenPerSecond * dt * (systemLockActive ? 0.5f : 1f) * (onTreadmill ? ComputeRegenMulOnTreadmill : 1f));
 
             // ---- root incidents ----
             for (int i = 0; i < roots.Count; i++)
@@ -1189,10 +1391,11 @@ namespace Ordia.T4
                 var c = cascades[i];
                 if (!c.cascadeActive || c.resolved || c.prevented) continue;
                 float d = Vector3.Distance(ppos, c.MarkerPosition);
-                // partition walls shield the zones: a hazard only affects you on its own side (line of sight)
+                // partition walls shield the zones: a hazard only affects you on its own side (line of sight).
+                // 遮るのは「壁・構造物」だけ。プロップの当たり判定まで遮る扱いにすると、柱の陰から無酸素域に踏み込めてしまう。
                 RaycastHit zhit;
                 if (Physics.Linecast(ppos + Vector3.up * 1.15f, c.MarkerPosition + Vector3.up * 0.6f, out zhit, ~0, QueryTriggerInteraction.Ignore)
-                    && !zhit.collider.transform.IsChildOf(c.transform))
+                    && !zhit.collider.transform.IsChildOf(c.transform) && IsSightBlocker(zhit.collider))
                 {
                     continue;
                 }
@@ -1694,6 +1897,12 @@ namespace Ordia.T4
             GUI.Label(new Rect(w * 0.29f, fs * 0.45f, w * 0.14f, fs * 1.7f), OrdiaT4Loc.F("time", (tl / 60).ToString("00") + ":" + (tl % 60).ToString("00")), _label);
             GUI.Label(new Rect(w * 0.44f, fs * 0.45f, w * 0.10f, fs * 1.7f), OrdiaT4Loc.F("hp", Mathf.CeilToInt(hp)), _label);
             GUI.Label(new Rect(w * 0.53f, fs * 0.45f, w * 0.14f, fs * 1.7f), OrdiaT4Loc.F("cp", Mathf.CeilToInt(compute), (int)ComputeMax), _label);
+            if (onTreadmill && phase == Phase.Playing)
+            {
+                GUI.color = new Color(0.45f, 0.95f, 1f);
+                GUI.Label(new Rect(w * 0.53f, fs * 1.9f, w * 0.3f, fs * 1.6f), OrdiaT4Loc.T("treadmill_boost"), _label);
+                GUI.color = Color.white;
+            }
             GUI.Label(new Rect(w * 0.67f, fs * 0.45f, w * 0.33f, fs * 1.7f),
                 OrdiaT4Loc.F("summary", clearedRoots, roots.Count, preventedCount, clearedCascades), _label);
 
@@ -1798,6 +2007,8 @@ namespace Ordia.T4
                 DrawWorldTag(new Vector3(0f, 4.3f, -21.8f), OrdiaT4Loc.T("sec_ingress"), new Color(0.8f, 0.88f, 1f), h, fs, 50f);
                 // SOL standby bay marker
                 DrawWorldTag(solBayPos + Vector3.up * 3.15f, OrdiaT4Loc.T("sol_bay"), new Color(1f, 0.85f, 0.4f), h, fs, 42f);
+                // energy runner marker
+                DrawWorldTag(treadmillCenter + Vector3.up * 1.5f, OrdiaT4Loc.T("treadmill_tag"), new Color(0.5f, 0.95f, 1f), h, fs, 30f);
                 // blinking oxygen-deficiency warning above the active zone
                 for (int i = 0; i < cascades.Count; i++)
                 {

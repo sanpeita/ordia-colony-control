@@ -98,6 +98,32 @@ namespace Ordia.T4.Editor
                 bool f2 = SessionState.GetBool("ordiaF2", false);
                 bool f3 = SessionState.GetBool("ordiaF3", false);
                 bool f4 = SessionState.GetBool("ordiaF4", false);
+                bool f5 = SessionState.GetBool("ordiaF5", false);
+                bool f6 = SessionState.GetBool("ordiaF6", false);
+
+                if (!f5 && el >= 39.0f)
+                {
+                    SessionState.SetBool("ordiaF5", true);
+                    // 無酸素域（C4）の中心へプレイヤーを置き、押し戻しが効くかを検証する
+                    var pc = UnityEngine.Object.FindFirstObjectByType<PlayerFpsController>();
+                    if (pc != null)
+                    {
+                        pc.Teleport(new Vector3(2f, 0.1f, 12f), 0f);
+                        Debug.Log("ORDIA_TEST: teleported player into C4 centre at elapsed=" + el.ToString("F1"));
+                    }
+                    else Debug.Log("ORDIA_TEST: PlayerFpsController not found");
+                }
+                if (!f6 && el >= 41.0f)
+                {
+                    SessionState.SetBool("ordiaF6", true);
+                    var pc = UnityEngine.Object.FindFirstObjectByType<PlayerFpsController>();
+                    if (pc != null)
+                    {
+                        Vector3 p = pc.transform.position;
+                        float dz = Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(2f, 0f, 12f));
+                        Debug.Log("ORDIA_TEST: player after C4 push pos=" + p.ToString("F2") + " distXZ=" + dz.ToString("F2") + " pushedOut=" + (dz >= 4.4f));
+                    }
+                }
 
                 if (!f1 && el >= 33.5f)
                 {

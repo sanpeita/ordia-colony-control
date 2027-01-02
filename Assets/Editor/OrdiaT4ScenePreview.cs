@@ -118,6 +118,14 @@ namespace Ordia.T4.Editor
                 Shot(cam, dir + "/17_props_power.png", new Vector3(16.2f, 1.7f, 8.6f), new Vector3(20f, 1.0f, 5.0f));
                 // 18) CONTROL props (server racks on L2)
                 Shot(cam, dir + "/18_props_control.png", new Vector3(-13.4f, 6.2f, -4.9f), new Vector3(-17f, 5.2f, -4.9f));
+                // 19) command room (looking south from the room centre toward spawn/desks/screens)
+                Shot(cam, dir + "/19_command_room.png", new Vector3(0f, 1.7f, -12.6f), new Vector3(0.5f, 1.4f, -21f));
+                // 20) ceiling view
+                Shot(cam, dir + "/20_ceiling.png", new Vector3(0f, 1.7f, -6f), new Vector3(0f, 9.5f, 8f));
+                // 21) wall decor (central hall, V_E wall & H1 corner)
+                Shot(cam, dir + "/21_wall_decor.png", new Vector3(4f, 1.7f, -6.5f), new Vector3(11.5f, 4.2f, -4.0f));
+                // 22) treadmill close-up
+                Shot(cam, dir + "/22_treadmill.png", new Vector3(1.8f, 1.7f, -15.4f), new Vector3(4.4f, 0.7f, -18.3f));
 
                 Debug.Log("ORDIA_PREVIEW: PASS -> " + dir);
             }

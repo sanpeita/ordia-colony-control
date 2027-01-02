@@ -133,7 +133,9 @@ namespace Ordia.T4
             Add("e_resume", "CLICK TO RESUME", "クリックで再開");
 
             // ---- sectors / zones / standby ----
-            Add("sec_ingress", "INGRESS HALL", "入口ホール");
+            Add("sec_ingress", "COMMAND ROOM", "司令室");
+            Add("treadmill_boost", "ENERGY RUNNER - CP FILL x3", "エネルギールームランナー - 充填 x3");
+            Add("treadmill_tag", "ENERGY RUNNER", "エネルギー充填ランナー");
             Add("sec_central", "CENTRAL HALL", "中央区画");
             Add("sec_west", "CONTROL BLOCK", "制御ブロック");
             Add("sec_east", "POWER BAY", "電力区画");
